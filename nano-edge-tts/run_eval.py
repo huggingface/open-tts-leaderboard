@@ -9,7 +9,15 @@ does not depend on the host's core count. Fixed voice, so no stage 3 (SIM).
 import argparse
 import importlib.util
 import os
+import sys
 import time
+
+# numpy's BLAS (the front end's tagger) defaults to many threads; on small matrices that is ~15x slower (61 vs 4 ms per
+# sentence on a 192-core host). Pin it to --threads before numpy loads.
+_argv_threads = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--threads=")),
+                     sys.argv[sys.argv.index("--threads") + 1] if "--threads" in sys.argv else "1")
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[_var] = _argv_threads
 
 import numpy as np
 import soundfile as sf
