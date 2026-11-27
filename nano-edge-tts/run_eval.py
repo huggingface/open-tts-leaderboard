@@ -11,6 +11,7 @@ import importlib.util
 import os
 import time
 
+import numpy as np
 import soundfile as sf
 import torch
 from huggingface_hub import hf_hub_download
@@ -54,15 +55,16 @@ def main(args):
         return audio, time.perf_counter() - start
 
     def synth_streaming(text, early_stop=False):
-        """TTFA probe: first audio is the front end's first chunk."""
-        pack, first, parts = tts.voice(args.voice), None, []
-        for ids, tags in tts.phonemize(text, lang):
-            parts.append(tts.synth(ids, tags, pack[min(len(ids) - 3, len(pack) - 1)], args.speed))
+        """TTFA probe: first audio is the first block of tts.stream (its blocks joined equal tts(text) within float
+        rounding)."""
+        first, parts = None, []
+        for block in tts.stream(text, voice=args.voice, speed=args.speed):
+            parts.append(block)
             if first is None:
                 first = time.perf_counter()
                 if early_stop:
                     break
-        audio = torch.cat(parts).numpy() if parts else torch.zeros(1).numpy()
+        audio = np.concatenate(parts) if parts else np.zeros(1, np.float32)
         return audio, first, len(parts)
 
     paths = output_paths(args)
