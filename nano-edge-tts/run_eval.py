@@ -3,10 +3,10 @@ TTS synthesis for the Open TTS Leaderboard (nano-edge-tts-standalone backend, st
 
 A 3.27M-parameter English model distilled from Kokoro-82M, using Kokoro's front end and voices
 (https://huggingface.co/drmhse/nano-edge-tts-standalone). Fixed voice, so no stage 3 (SIM).
-  --device cpu   one sample at a time on --threads CPU threads (1 for the leaderboard: RTFx independent of the host)
-  --device cuda  --batch_size texts per batch (tts.batch); the front end (text -> phonemes, CPU) runs in
-                 --frontend_workers processes, one batch ahead of the GPU. A batch's time is the wall time from
-                 waiting for its phonemes to its audio on the CPU, so the sum is the run's generation time.
+  --device cuda  (submit_jobs.sh default) --batch_size texts per batch (tts.batch); the front end (text -> phonemes,
+                 CPU) runs in --frontend_workers processes, one batch ahead of the GPU. A batch's time is the wall time
+                 from waiting for its phonemes to its audio on the CPU, so the sum is the run's generation time.
+  --device cpu   one sample at a time on --threads CPU threads (1: RTFx independent of the host)
 """
 
 import argparse

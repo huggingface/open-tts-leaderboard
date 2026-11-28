@@ -144,6 +144,8 @@ TTFA_TARGETS=(
     "inflect-atom-v3|inflect-v3|${INFLECT_V3_SPACE:-bezzam/evals-inflect-v3}|owensong/Inflect-Atom-v3|"
     "inflect-nano-v2|inflect-v2|bezzam/evals-inflect-v2|owensong/Inflect-Nano-v2|"
     "kokoro|kokoro|bezzam/evals-kokoro|hexgrad/Kokoro-82M|"
+    # Kokoro's image plus safetensors (as nano-edge-tts/submit_jobs.sh). Streams: first block of tts.stream.
+    "nano-edge-tts|nano-edge-tts|bezzam/evals-kokoro|drmhse/nano-edge-tts-standalone|--voice=af_heart --threads=1"
     # GPU only: liquid-audio hard-codes its detokenizer to CUDA (audiocpp-lfm2-audio below covers CPU).
     "lfm2-audio|lfm2-audio|bezzam/evals-lfm2-audio|LiquidAI/LFM2.5-Audio-1.5B|--voice=us_female"
     # Streams: the codec decodes the first speech frame as soon as it is sampled (lfm3-audio/run_eval.py).
@@ -281,6 +283,7 @@ NO_CLONE_FLAG=(
     lfm2-audio
     lfm3-audio
     magpie-tts
+    nano-edge-tts
     paradee
     paradee-v1.3
     pawp_tts
@@ -401,6 +404,9 @@ submit_one() {
     fi
 
     case "${backend}" in
+        nano-edge-tts)
+            setup="pip install --no-cache-dir -q safetensors &&"
+            ;;
         fishaudio-drama-3)
             # Explicit TTFA_FLAVOR / TTFA_DEVICE=cpu: the FP8 experts need sm_89+ (Triton rejects fp8e4nv on A100).
             if [[ "${FLAVOR}" != h200 ]]; then
