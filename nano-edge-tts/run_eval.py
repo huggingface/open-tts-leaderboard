@@ -38,9 +38,7 @@ MODEL_FILES = ("nano_tts.py", "config.json", "nano-tts.safetensors")
 
 
 def load_model(model_id, device="cpu"):
-    # NANO_FOLDER: a local copy of the model files (checking an unpublished revision); else the Hub
-    folder = os.environ.get("NANO_FOLDER")
-    paths = [os.path.join(folder, f) for f in MODEL_FILES] if folder else [hf_hub_download(model_id, f) for f in MODEL_FILES]
+    paths = [hf_hub_download(model_id, f) for f in MODEL_FILES]
     spec = importlib.util.spec_from_file_location("nano_tts", paths[0])
     nano_tts = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nano_tts)
@@ -63,11 +61,9 @@ def _fe_run(text):
 
 
 def main(args):
-    gpu = args.device.startswith(("cuda", "mps"))
+    gpu = args.device.startswith("cuda")
     if not gpu and args.device != "cpu":
-        raise ValueError("--device is cpu, cuda or mps")
-    if not gpu and args.batch_size != 1:
-        raise ValueError("the CPU run is one sample at a time (--batch_size 1)")
+        raise ValueError("--device is cpu or cuda")
     torch.set_num_threads(args.threads)
     if torch.get_num_threads() != args.threads:
         raise RuntimeError(f"could not set {args.threads} thread(s); torch reports {torch.get_num_threads()}")
@@ -87,8 +83,7 @@ def main(args):
         return audio, time.perf_counter() - start
 
     def synth_streaming(text, early_stop=False):
-        """TTFA probe: first audio is the first block of tts.stream. Its blocks joined equal tts(text): on the CPU to
-        float rounding (5e-7), on CUDA to the GPU's own run-to-run difference (log-mel L1 0.0009 vs 0.0007)."""
+        """TTFA probe: first audio is the first block of tts.stream (the blocks joined equal tts(text))."""
         first, parts = None, []
         for block in tts.stream(text, voice=args.voice, speed=args.speed):
             parts.append(block)
@@ -169,19 +164,17 @@ def generate_batched(args, tts, dataset, done_entries, dataset_dir_name, model_d
     for k in range(min(args.warmup_steps, len(starts))):  # untimed; every sample is regenerated below
         batch = dataset[starts[k]:starts[k] + bs]
         synth(batch[args.text_column], list(submit(k)))
-    torch.cuda.synchronize() if args.device.startswith("cuda") else torch.mps.synchronize()
+    torch.cuda.synchronize()
     set_seed(args.seed)
 
-    ahead, wait, gen, secs = submit(0), 0.0, 0.0, 0.0
+    ahead = submit(0)
     for k in tqdm(range(len(starts)), desc="Generating"):
         batch = dataset[starts[k]:starts[k] + bs]
         t0 = time.perf_counter()
         chunks = list(ahead)
         ahead = submit(k + 1)  # the next batch's phonemes while the GPU renders this one
-        t1 = time.perf_counter()
         audio = synth(batch[args.text_column], chunks)  # numpy on the CPU: the GPU work is done
-        t2 = time.perf_counter(); wait += t1 - t0; gen += t2 - t1; secs += sum(len(y) for y in audio) / SAMPLING_RATE
-        per = (t2 - t0) / len(audio)
+        per = (time.perf_counter() - t0) / len(audio)
         for sid, text, y in zip(batch["id"], batch[args.text_column], audio):
             rel_path = wav_rel_path(dataset_dir_name, sid)
             if rel_path in done_entries:
@@ -190,8 +183,6 @@ def generate_batched(args, tts, dataset, done_entries, dataset_dir_name, model_d
             write_entry(manifest_file, manifest_entry(rel_path, len(y) / SAMPLING_RATE, per, text))
         manifest_file.flush()
     pool.shutdown()
-    print(f"{secs:.1f} s of audio: waiting for phonemes {wait:.2f} s, synthesis {gen:.2f} s, RTFx {secs / (wait + gen):.1f} "
-          f"(synthesis alone {secs / gen:.1f})")
 
 
 if __name__ == "__main__":
