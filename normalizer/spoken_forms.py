@@ -37,7 +37,8 @@ UNITS = {
     "fr": {"%": "pour cent", "mm": "millimètres", "km/h": "kilomètres par heure", "mph": "miles par heure",
            "°C": "degrés celsius", "°F": "degrés fahrenheit"},
     "it": {"%": "per cento", "mm": "millimetri", "km/h": "chilometri orari", "°C": "gradi celsius"},
-    "pt": {"%": "por cento"},
+    "pt": {"%": "por cento", "€": "euros", "km": "quilómetros", "km/h": "quilómetros por hora", "kg": "quilos",
+           "°C": "graus celsius"},
     "nl": {"%": "procent"},
     "pl": {"%": "procent"},
     "cs": {"%": "procent"},
@@ -58,6 +59,8 @@ ABBREVIATIONS = {
            (r"Dr\.?(?=\s+[A-ZÀ-Ý])", "docteur"), (r"St\.?(?=\s+[A-ZÀ-Ý])", "saint"), (r"M\.(?=\s+[A-ZÀ-Ý])", "monsieur")],
     "it": [(r"(?i:ad es)\.?", "ad esempio"), (r"a\.\s*C\.", "avanti cristo"), (r"St\.?(?=\s+[A-Z])", "saint")],
     "ru": [(r"т\.\s*е\.", "то есть"), (r"см\.", "смотрите"), (r"гг\.", "годов")],
+    "pt": [(r"[Nn]\.?\s*º", "número"), (r"Sr\.?(?=\s+[A-ZÀ-Ý])", "senhor"), (r"Sra\.?(?=\s+[A-ZÀ-Ý])", "senhora"),
+           (r"Dr\.?(?=\s+[A-ZÀ-Ý])", "doutor"), (r"Dra\.?(?=\s+[A-ZÀ-Ý])", "doutora")],
 }
 
 # Other spellings of the spoken forms above, as the ASR wrote them (after normalization), folded on both sides.
@@ -69,6 +72,7 @@ VARIANTS = {
     "fr": {"kilomètres heure": "kilomètres par heure"},
     "it": {"chilometri per ora": "chilometri orari", "chilometri all ora": "chilometri orari",
            "chilometri ora": "chilometri orari", "chilometro ora": "chilometri orari"},
+    "pt": {"euro": "euros", "quilogramas": "quilos"},
     "pl": {"procenta": "procent"},
     "cs": {"procenta": "procent"},
     "ru": {"процента": "процентов", "процент": "процентов", "километра": "километров",

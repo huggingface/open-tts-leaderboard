@@ -20,6 +20,8 @@ Files written (all in that dataset repo):
     ztts2_mini_clean_voice_clone.csv  ... cloning each prompt (WER, RTFx, SIM + averages)
     ztts2_mini_itw.csv        ZTTS2-Eval Mini In-The-Wild, own/default voice (WER, RTFx + averages)
     ztts2_mini_itw_voice_clone.csv    ... cloning each prompt (WER, RTFx, SIM + averages)
+    ptpt.csv                  European Portuguese (pt-PT), own/default voice (WER, RTFx)
+    ptpt_voice_clone.csv      European Portuguese (pt-PT), cloning each prompt (WER, RTFx, SIM)
     streaming.csv             time-to-first-audio, CPU and GPU           (TTFA, RTFx at batch 1)
 
 Every file but model_info.csv also has a free-text `Note` column, filled by --note (e.g. hardware
@@ -144,10 +146,12 @@ TARGETS = {
                              languages=PANEL_LANGS["in_the_wild"]),
     "ztts2_mini_itw_voice_clone": Target("ztts2_mini_itw_voice_clone.csv", "ztts2_eval_mini_in_the_wild_",
                                          voice_clone=True, languages=PANEL_LANGS["in_the_wild"]),
+    "ptpt": Target("ptpt.csv", "ptpt_eval_tts_", voice_clone=False, languages=("pt",)),
+    "ptpt_voice_clone": Target("ptpt_voice_clone.csv", "ptpt_eval_tts_", voice_clone=True, languages=("pt",)),
 }
 # Wired in but not on the leaderboard yet (like ztts2_mini_itw in scripts/tts_jobs_common.sh): only
 # written when named in --targets.
-OPT_IN_TARGETS = ("ztts2_mini_itw", "ztts2_mini_itw_voice_clone")
+OPT_IN_TARGETS = ("ztts2_mini_itw", "ztts2_mini_itw_voice_clone", "ptpt", "ptpt_voice_clone")
 
 # streaming.csv is filled from the TTFA sidecars rather than by scoring, so it is not a Target.
 STREAMING_KEY = "streaming"

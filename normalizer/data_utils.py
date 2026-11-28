@@ -5,6 +5,7 @@ from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
 from normalizer.arabic import fold_arabic
 from normalizer.persian import PersianTextNormalizer
 from normalizer.hindi import normalize_hi_numbers_after, normalize_hi_numbers_before
+from normalizer.portuguese import expand_portuguese, fold_portuguese
 from normalizer.spoken_forms import expand_written_forms, fold_spoken_forms, number_words
 from normalizer.times_ordinals import expand_times_and_ordinals, fold_time_readings
 
@@ -88,6 +89,9 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
         elif lang == "hi":
             s = normalize_hi_numbers_before(s)
         elif lang is not None:
+            if lang == "pt":
+                # "22h30", "1.º", "2,50 €", "século XIX", read the Portuguese way (normalizer/portuguese.py).
+                s = expand_portuguese(s)
             # Times, ordinals and Roman numerals first: "10:00 Uhr", "7 h 19", "1er", "XVe", "siglo IX".
             s = expand_times_and_ordinals(s, lang)
             if lang in DECIMAL_WORDS:
@@ -105,6 +109,9 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
             if lang in DECIMAL_WORDS:
                 s = self._fold_decimal_readings(s, lang)
             s = fold_time_readings(s, lang)
+            if lang == "pt":
+                # European / Brazilian and pre- / post-1990 spellings of one word, and the ASR's readings of the above.
+                s = fold_portuguese(s)
         return s
 
 

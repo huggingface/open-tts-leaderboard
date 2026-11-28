@@ -10,6 +10,7 @@ The following datasets are used in the Open TTS Leaderboard:
 3. [MiniMax Multilingual](https://huggingface.co/datasets/MiniMaxAI/TTS-Multilingual-Test-Set) (`tts` config): 100 samples x 24 languages. (Thai is scored with CER; Ukrainian is not supported by ASR)
 4. [Neyshekar](https://huggingface.co/datasets/shekar-ai/Neyshekar) (`tts` config): `fa` (Persian), from its predefined test split (2,098 samples), scored with CER. A `tts_validation` config, from its validation split, is reserved for development. See the [dataset card](https://huggingface.co/datasets/hf-audio/neyshekar_eval) for how prompts and targets are paired.
 5. [ZTTS2-Eval](https://github.com/Zyphra/ZTTS2-Eval) Mini ([Zyphra/ztts2_eval_mini](https://huggingface.co/datasets/Zyphra/ztts2_eval_mini), public): the benchmark's coreset panels, run and reported as two datasets: `clean` (`ztts2_mini_clean`: FLEURS-R, 35 languages, 3,500 items) and `in_the_wild` (`ztts2_mini_itw`: VoxBlink2, 20 languages, 1,919 items). In-The-Wild is wired in but opt-in, as it is not on the leaderboard yet. Transcribed with Whisper-large-v3 for languages it introduces: `fil` (Tagalog), `sv`, `da`, `hu`, `uk`, `nb`, `he`, `bg`, `hr`, `sk`, `ca` and `ms`, and with Qwen3-ASR for the rest.
+6. European Portuguese ([hf-audio/ptpt_eval](https://huggingface.co/datasets/hf-audio/ptpt_eval), `tts` config): `pt`, 225 sentences of Portuguese as written and spoken in Portugal (news, dialogue, European vocabulary and syntax, homographs, numbers, questions, names, public-domain literature), scored with the `pt` normalizer. The other `pt` splits mix Portugal and Brazil (MiniMax) or are Brazilian (FLEURS-R), so this one tells a European Portuguese voice from a Brazilian one. Wired in but opt-in (`ONLY_DATASETS=ptpt`), as it is not on the leaderboard yet.
 
 While human preference is the ultimate decider, **arenas cannot scale to keep up with the pace of TTS releases**. To this end, we use objective metrics to evaluate models on complementary aspects of performance:
 
@@ -82,6 +83,8 @@ The [MiniMax](https://huggingface.co/datasets/MiniMaxAI/TTS-Multilingual-Test-Se
 Likewise, [Neyshekar](https://huggingface.co/datasets/shekar-ai/Neyshekar) (Persian) is CC0 1.0, so it is redistributed publicly as [hf-audio/neyshekar_eval](https://huggingface.co/datasets/hf-audio/neyshekar_eval) and jobs use it by default (`NEYSHEKAR_EVAL_PATH`).
 
 [ZTTS2-Eval](https://github.com/Zyphra/ZTTS2-Eval) Mini is public as [Zyphra/ztts2_eval_mini](https://huggingface.co/datasets/Zyphra/ztts2_eval_mini) and jobs use it by default (`ZTTS2_EVAL_MINI_PATH`). It is built with `python scripts/prepare_ztts2_eval_mini.py --ztts2-root <ZTTS2-Eval checkout>` (the prompt audio comes from ZTTS2-Eval's `scripts/prep/download_data.py`). Its In-The-Wild part is CC-BY-NC-SA-4.0 (non-commercial).
+
+The European Portuguese set is CC0 1.0 (its sentences, with their sources and licenses, are in [scripts/data/ptpt_eval_sentences.tsv](scripts/data/ptpt_eval_sentences.tsv)), so it is published as [hf-audio/ptpt_eval](https://huggingface.co/datasets/hf-audio/ptpt_eval) by `python scripts/prepare_ptpt_eval.py` and jobs use it when named (`PTPT_EVAL_PATH`).
 
 
 #### 4. Smoke test
@@ -179,7 +182,7 @@ Useful environment variables (see [scripts/tts_jobs_common.sh](scripts/tts_jobs_
 | `DATASET_NAMESPACE` | `hf-audio` | Namespace holding your private `seed_tts_eval` / `cv3_eval` copies |
 | `RESULTS_BUCKET` | `hf-audio/tts_leaderboard_h200` | Bucket the jobs write to |
 | `MAX_EVAL_SAMPLES` | `-1` (all) | Cap samples per split, e.g. `8` for a smoke test |
-| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw`) | Only run these of the backend's datasets (naming `ztts2_mini_itw` includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
+| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw` and `ptpt`) | Only run these of the backend's datasets (naming an opt-in one includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw ptpt`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
 | `ONLY_LANGS` | (all) | Only run the splits in these languages, e.g. `"en zh"` |
 | `DRY_RUN` | `false` | Print the (model, split) combos a run would submit, without submitting anything |
 | `STAGES` | `generate transcribe sim utmos` | Subset of stages, e.g. `"transcribe sim"` to re-score existing wavs. Add the optional `komos` stage to score Korean (`ko`) outputs |
