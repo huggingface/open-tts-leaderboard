@@ -87,8 +87,8 @@ def main(args):
         return audio, time.perf_counter() - start
 
     def synth_streaming(text, early_stop=False):
-        """TTFA probe: first audio is the first block of tts.stream (its blocks joined equal tts(text) within float
-        rounding)."""
+        """TTFA probe: first audio is the first block of tts.stream. Its blocks joined equal tts(text): on the CPU to
+        float rounding (5e-7), on CUDA to the GPU's own run-to-run difference (log-mel L1 0.0009 vs 0.0007)."""
         first, parts = None, []
         for block in tts.stream(text, voice=args.voice, speed=args.speed):
             parts.append(block)
