@@ -49,8 +49,12 @@ SAMPLE_RATE = 24000
 PEAK = 0.99
 TOKEN_MARGIN = 12       # room for start/end/boundary tokens, as tiny_voca.infer.speak_text does
 
-# Pinned model repo revision (oddadmix/tiny-voca-english main on 2026-11-27).
-MODEL_REVISION = "0acc20b46939aaffa045a38c472ad5fe2456c540"
+# Pinned model repo revisions (main of each repo on 2026-11-27). Same architecture, ONNX interface, voices and
+# dizione front end; only the model size differs.
+MODEL_REVISIONS = {
+    "oddadmix/tiny-voca-english": "0acc20b46939aaffa045a38c472ad5fe2456c540",    # 4,539,595 params
+    "oddadmix/micro-voca-english": "813d519fee4822d0538e4ba2bf948261860eebd3",   # 2,289,163 params
+}
 # Only the inference files: not the PyTorch checkpoint, not the samples.
 ALLOW_PATTERNS = ["onnx/model.onnx", "onnx/model.json", "phonemizer/*", "code/dizione/**"]
 
@@ -105,6 +109,10 @@ def shorter(text):
 def main(args):
     if not args.device.startswith("cpu"):
         raise SystemExit("tiny-voca-english runs on CPU only; pass --device=cpu.")
+    if args.revision is None:
+        if args.model_id not in MODEL_REVISIONS:
+            raise SystemExit(f"--model_id must be one of {list(MODEL_REVISIONS)} (or pass --revision)")
+        args.revision = MODEL_REVISIONS[args.model_id]
     if args.voice not in VOICES:
         raise SystemExit(f"--voice must be one of {VOICES}")
 
@@ -245,9 +253,9 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_id", type=str, default="oddadmix/tiny-voca-english",
-                        help="tiny-voca-english model repo (apache-2.0).")
-    parser.add_argument("--revision", type=str, default=MODEL_REVISION,
-                        help="Model repo revision (default: main on 2026-11-27).")
+                        help=f"One of {list(MODEL_REVISIONS)} (apache-2.0).")
+    parser.add_argument("--revision", type=str, default=None,
+                        help="Model repo revision (default: the pin in MODEL_REVISIONS).")
     parser.add_argument("--checkpoint_path", type=str, default=None,
                         help="Local copy of the repo. Default: download --model_id under --local_dir.")
     parser.add_argument("--local_dir", type=str, default="/tmp/tiny_voca_english",

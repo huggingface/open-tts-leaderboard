@@ -51,6 +51,7 @@
   "neuphonic/neutts-nano": "ca2ba957804f0d80dd38ee819bdbd07311f95d15",
   "neuphonic/neutts-nano-q8-gguf": "16705743fc6e00751987b2e3628aa0ea56fc3880",
   "nvidia/magpie_tts_multilingual_357m": "446bff55e1fe3d3aa29c771574e7d2b0fa322990",
+  "oddadmix/micro-voca-english": "813d519fee4822d0538e4ba2bf948261860eebd3",
   "oddadmix/tiny-voca-arabic": "e529f716965142f51835adc9e5661f224c3fa103",
   "oddadmix/tiny-voca-english": "0acc20b46939aaffa045a38c472ad5fe2456c540",
   "openai/whisper-large-v3": "06f233fe06e710322aca913c1bc4249a0d71fce1",

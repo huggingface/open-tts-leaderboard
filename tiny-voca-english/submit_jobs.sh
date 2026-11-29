@@ -1,5 +1,5 @@
 #!/bin/bash
-# HF Jobs TTS eval — tiny-voca-english backend (fixed voice → generate → transcribe → UTMOS → score;
+# HF Jobs TTS eval — tiny-voca-english backend (also oddadmix/micro-voca-english, same code) (fixed voice → generate → transcribe → UTMOS → score;
 # no SIM). English. Runs locally; submits HF Jobs.
 # Usage: HF_TOKEN=hf_... bash tiny-voca-english/submit_jobs.sh ["oddadmix/tiny-voca-english a000" ...]
 # Smoke test: MAX_EVAL_SAMPLES=8 bash tiny-voca-english/submit_jobs.sh
@@ -61,10 +61,11 @@ generate_stage() {
 }
 
 # ── Models: "model_id voice" (CLI args override) ────────────────────────────
-# One row: the default voice. Other voices can be run as variants, e.g.
+# One row per model size, default voice. Other voices can be run as variants, e.g.
 #   bash tiny-voca-english/submit_jobs.sh "oddadmix/tiny-voca-english nf2"
 MODEL_CONFIGS=(
     "oddadmix/tiny-voca-english a000"
+    "oddadmix/micro-voca-english a000"
 )
 [[ $# -gt 0 ]] && MODEL_CONFIGS=("$@")
 
