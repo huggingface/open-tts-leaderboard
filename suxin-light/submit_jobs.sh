@@ -3,20 +3,23 @@
 # SIM). Mandarin + English. Runs locally; submits HF Jobs.
 # Usage: HF_TOKEN=hf_... bash suxin-light/submit_jobs.sh ["TEQUILA123/suxin-light" ...]
 # Smoke test: MAX_EVAL_SAMPLES=8 ONLY_LANGS="en zh" bash suxin-light/submit_jobs.sh
-# CPU fallback: SUXIN_DEVICE=cpu bash suxin-light/submit_jobs.sh
+# CUDA override: SUXIN_DEVICE=cuda:0 bash suxin-light/submit_jobs.sh
 # Shared orchestration (stages 2/3, injection, logging, scoring) lives in scripts/tts_jobs_common.sh.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common.sh"
 
 # ── Backend config ───────────────────────────────────────────────────────────
-# Stage-1 environment: no Docker Space. GEN_IMAGE and gen_setup live in job_image.sh; shared with
-# submit_ttfa_jobs.sh so the TTFA probe runs the same install.
+# Stage-1 environment: public Docker Space image. GEN_IMAGE and gen_setup live in job_image.sh;
+# shared with submit_ttfa_jobs.sh so the TTFA probe uses the same image. Official quality is CPU
+# INT8 on the h200 host; CPU jobs do not redo apt-get (deps are baked into the Space).
 source "${BACKEND_DIR}/job_image.sh"
-# onnxruntime intra-op threads (run_eval.py's --threads). 1 keeps CPU-side ORT work independent of
-# the h200 host's core count. On CUDA the GPU EP does the convs; this still caps leftover CPU nodes.
-SUXIN_LIGHT_THREADS="${SUXIN_LIGHT_THREADS:-1}"
-# Leaderboard RTFx is measured on the h200; default to that GPU. SUXIN_DEVICE=cpu keeps the CPU path
-# (INT8 graph + CPU EP). gen FLAVOR (h200) is set centrally — don't override.
-SUXIN_DEVICE="${SUXIN_DEVICE:-cuda:0}"
+# onnxruntime intra-op threads (run_eval.py's --threads). Quality default is 4. TTFA still passes
+# --threads=1 in submit_ttfa_jobs.sh. On CUDA the GPU EP does the convs; this still caps leftover
+# CPU nodes.
+SUXIN_LIGHT_THREADS="${SUXIN_LIGHT_THREADS:-4}"
+# Official quality: CPU INT8 (CPUExecutionProvider, int8-excldec graph via SUXIN_GRAPH=auto) on the
+# h200 host CPU. Flavor stays h200 (set centrally) — don't override. SUXIN_DEVICE=cuda:0 is an
+# optional CUDA FP32 override.
+SUXIN_DEVICE="${SUXIN_DEVICE:-cpu}"
 # auto = fp32 ONNX on CUDA, int8-excldec on CPU. Override with fp32 or int8.
 SUXIN_GRAPH="${SUXIN_GRAPH:-auto}"
 GEN_TIMEOUT="${GEN_TIMEOUT:-2h}"
@@ -29,9 +32,9 @@ SUPPORTED_LANGUAGES="zh en"
 echo "suxin-light: device=${SUXIN_DEVICE} graph=${SUXIN_GRAPH} threads=${SUXIN_LIGHT_THREADS} image=${GEN_IMAGE}"
 
 # ── Stage 1: TTS generation ─────────────────────────────────────────────────
-# Default: CUDA EP on the h200, FP32 graph (see run_eval.py). --batch_size=1 is required: the
-# graph's batch dim pads every row to the longest audio, and the pad is synthesised speech, not
-# silence (no duration output to trim).
+# Default: CPU EP on the h200 host, INT8 graph, 4 intra-op threads (see run_eval.py).
+# --batch_size=1 is required: the graph's batch dim pads every row to the longest audio, and the
+# pad is synthesised speech, not silence (no duration output to trim).
 generate_stage() {
     hf jobs run \
         --flavor "${FLAVOR}" --timeout "${GEN_TIMEOUT}" --secrets HF_TOKEN ${NAMESPACE_ARG} \
