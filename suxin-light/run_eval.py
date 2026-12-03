@@ -26,7 +26,8 @@ gap plus a short crossfade. A text with nothing to pronounce is scored as a tent
 of silence.
 
 Device: ``cuda`` (default; ``CUDAExecutionProvider`` + ``disable_fallback``) or ``cpu``.
-``--threads`` caps onnxruntime intra-op threads (default 1).
+``--threads`` caps onnxruntime intra-op threads (CLI default 1; quality ``submit_jobs.sh``
+passes 4, TTFA keeps 1).
 
 Batching. Both graphs declare a dynamic ``batch_size`` on ``input`` / ``input_lengths`` / the
 audio output, and a padded batch **does** run. The output is padded to the longest item's audio
@@ -314,7 +315,7 @@ if __name__ == "__main__":
     parser.add_argument("--local_dir", type=str, default="/tmp/suxin_light_models",
                         help="Where to materialise the model repo as real files.")
     parser.add_argument("--threads", type=int, default=1,
-                        help="onnxruntime intra-op threads (default 1).")
+                        help="onnxruntime intra-op threads (CLI/TTFA default 1; quality jobs pass 4).")
     parser.add_argument("--graph", type=str, default="auto", choices=["auto", "fp32", "int8"],
                         help="ONNX graph: auto = fp32 on CUDA / int8 on CPU; or force fp32 / int8.")
     parser.add_argument("--cudnn_conv_algo_search", type=str, default="HEURISTIC",
