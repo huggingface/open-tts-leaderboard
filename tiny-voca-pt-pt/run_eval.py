@@ -2,11 +2,12 @@
 TTS synthesis for the Open TTS Leaderboard (tiny-voca-pt-pt backend, stage 1).
 
 tiny-voca-pt-pt (https://huggingface.co/joserui/tiny-voca-pt-pt, code
-https://github.com/joseruimemory/tiny-voca-pt-pt) is a 4.5M-parameter European Portuguese (Portugal,
-Lisbon accent) TTS trained from scratch at 24 kHz with two fixed voices (F3 female, M1 male). It is the
+https://github.com/joseruimemory/tiny-voca-pt-pt) is a 7.4M-parameter European Portuguese (Portugal,
+Lisbon accent) TTS trained from scratch at 24 kHz with two fixed voices (M02 male, F07 female). It is the
 European-Portuguese port of tiny-voca (https://huggingface.co/n4ze3m/tiny-voca): the same compact
-acoustic model and source-filter waveform generator (no neural vocoder), trained from scratch on
-Portuguese speech filtered to Portugal-side forms. CPU-only. Licence apache-2.0. (Complements the
+acoustic model and source-filter waveform generator (no neural vocoder; in 2.1 each voice adds a small
+neural wave head of 1.4M parameters after the generator), trained from scratch on Portuguese speech
+filtered to Portugal-side forms. CPU-only. Licence apache-2.0. (Complements the
 Brazilian-leaning brenorb/tiny-broca port; both score on the `pt` datasets.)
 
 Inference uses the model's own fork of the ``tiny_voca`` package (installed from its GitHub repo), with
@@ -21,8 +22,8 @@ one call handles any text. A text with nothing to pronounce is scored as a tenth
 version is a startup error rather than silent mispronunciation.
 
 Each voice is its own leaderboard row:
-  * ``F3``  default row (no manifest suffix).
-  * ``M1``  variant row, manifest suffix ``_m1`` (publish with ``--variant m1``).
+  * ``M02``  default row (no manifest suffix).
+  * ``F07``  variant row, manifest suffix ``_f07`` (publish with ``--variant f07``).
 
 Device: CPU only. ``--threads`` caps torch intra-op threads (default 1: a fixed count keeps RTFx
 independent of the host's core count, matching the tiny-voca/sanotts convention).
@@ -41,14 +42,16 @@ from run_eval_utils import (
     pending_batches, print_next_steps, warm_up, wav_rel_path, write_entry,
 )
 
-# Pinned model repo revision (joserui/tiny-voca-pt-pt main).
-MODEL_REVISION = "9d547821151d1f009eada6f49b5be73af77ae245"
+# Pinned model repo revision (joserui/tiny-voca-pt-pt main, version 2.1).
+MODEL_REVISION = "a527d03ae2d31272b1518ce0c832929afc3708a7"
+# The repo keeps every version's checkpoint side by side; tiny-voca-pt-pt.pt is still version 1.1.
+CHECKPOINT_FILE = "tiny-voca-pt-pt-2.1.pt"
 
 VOICES = {
-    "F3": "",       # default row
-    "M1": "_m1",    # variant row (publish with --variant m1)
+    "M02": "",        # default row
+    "F07": "_f07",    # variant row (publish with --variant f07)
 }
-DEFAULT_VOICE = "F3"
+DEFAULT_VOICE = "M02"
 
 
 def main(args):
@@ -69,7 +72,7 @@ def main(args):
     if args.checkpoint_path:
         checkpoint = args.checkpoint_path
     else:
-        checkpoint = hf_hub_download(args.model_id, "tiny-voca-pt-pt.pt", revision=args.revision)
+        checkpoint = hf_hub_download(args.model_id, CHECKPOINT_FILE, revision=args.revision)
     print(f"Checkpoint: {checkpoint} (revision {args.revision})")
 
     from tiny_voca import infer
@@ -145,7 +148,7 @@ if __name__ == "__main__":
     parser.add_argument("--revision", type=str, default=MODEL_REVISION,
                         help="Model repo revision (default: main).")
     parser.add_argument("--checkpoint_path", type=str, default=None,
-                        help="Local tiny-voca-pt-pt.pt. Default: download from --model_id.")
+                        help=f"Local {CHECKPOINT_FILE}. Default: download from --model_id.")
     parser.add_argument("--voice", type=str, default=DEFAULT_VOICE,
                         help=f"One of {list(VOICES)}. {DEFAULT_VOICE} is the default row.")
     parser.add_argument("--threads", type=int, default=1,

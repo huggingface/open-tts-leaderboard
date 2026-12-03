@@ -1,7 +1,7 @@
 #!/bin/bash
 # HF Jobs TTS eval — tiny-voca-pt-pt backend (fixed voice → generate → transcribe → UTMOS → score; no
 # SIM). European Portuguese. Runs locally; submits HF Jobs.
-# Usage: HF_TOKEN=hf_... bash tiny-voca-pt-pt/submit_jobs.sh ["joserui/tiny-voca-pt-pt F3" ...]
+# Usage: HF_TOKEN=hf_... bash tiny-voca-pt-pt/submit_jobs.sh ["joserui/tiny-voca-pt-pt M02" ...]
 # Smoke test: MAX_EVAL_SAMPLES=8 bash tiny-voca-pt-pt/submit_jobs.sh
 # Shared orchestration (stages 2/3, injection, logging, scoring) lives in scripts/tts_jobs_common.sh.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common.sh"
@@ -19,15 +19,15 @@ RUN_EVAL_INJECT="$(inject_run_eval)"
 
 # ── Voice → output suffix ────────────────────────────────────────────────────
 # Both voices share one repo, so a non-default voice is a leaderboard variant: MODE_SUFFIX must match
-# the suffix run_eval.py writes (publish with `open_results_pr.py --variant m1`).
+# the suffix run_eval.py writes (publish with `open_results_pr.py --variant f07`).
 resolve_mode() {
     local _ VOICE
     read -r _ VOICE <<< "${MODEL_CFG}"
     CLONE="false"; VOICE_CLONE_FLAG=""
-    case "${VOICE:-F3}" in
-        F3) MODE_SUFFIX="" ;;
-        M1) MODE_SUFFIX="_m1" ;;
-        *) echo "tiny-voca-pt-pt: unknown voice '${VOICE}' (F3, M1)" >&2; exit 1 ;;
+    case "${VOICE:-M02}" in
+        M02) MODE_SUFFIX="" ;;
+        F07) MODE_SUFFIX="_f07" ;;
+        *) echo "tiny-voca-pt-pt: unknown voice '${VOICE}' (M02, F07)" >&2; exit 1 ;;
     esac
     true
 }
@@ -48,7 +48,7 @@ generate_stage() {
             $(gen_setup cpu)
             cd /app/tiny-voca-pt-pt && python run_eval.py \
                 --model_id=${MODEL_ID} \
-                --voice=${VOICE:-F3} \
+                --voice=${VOICE:-M02} \
                 --dataset_path=${DATASET_PATH} \
                 --dataset=${DATASET} \
                 --split=${SPLIT} \
@@ -62,7 +62,8 @@ generate_stage() {
 
 # ── Models: "model_id voice" (CLI args override) ────────────────────────────
 MODEL_CONFIGS=(
-    "joserui/tiny-voca-pt-pt F3"
+    "joserui/tiny-voca-pt-pt M02"
+    "joserui/tiny-voca-pt-pt F07"
 )
 [[ $# -gt 0 ]] && MODEL_CONFIGS=("$@")
 
