@@ -145,12 +145,12 @@ TARGETS = {
                              languages=PANEL_LANGS["in_the_wild"]),
     "ztts2_mini_itw_voice_clone": Target("ztts2_mini_itw_voice_clone.csv", "ztts2_eval_mini_in_the_wild_",
                                          voice_clone=True, languages=PANEL_LANGS["in_the_wild"]),
-    "gradium": Target("gradium.csv", "gradium_eval_tts_", voice_clone=False,
+    "gradium": Target("gradium.csv", "gradium-hard-sentences-202610_tts_", voice_clone=False,
                       languages=("en", "fr", "es", "pt", "de")),
 }
 # Wired in but not on the leaderboard yet (like ztts2_mini_itw in scripts/tts_jobs_common.sh): only
 # written when named in --targets.
-OPT_IN_TARGETS = ("ztts2_mini_itw", "ztts2_mini_itw_voice_clone", "gradium")
+OPT_IN_TARGETS = ("ztts2_mini_itw", "ztts2_mini_itw_voice_clone")
 
 # streaming.csv is filled from the TTFA sidecars rather than by scoring, so it is not a Target.
 STREAMING_KEY = "streaming"

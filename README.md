@@ -10,7 +10,7 @@ The following datasets are used in the Open TTS Leaderboard:
 3. [MiniMax Multilingual](https://huggingface.co/datasets/MiniMaxAI/TTS-Multilingual-Test-Set) (`tts` config): 100 samples x 24 languages. (Thai is scored with CER; Ukrainian is not supported by ASR)
 4. [Neyshekar](https://huggingface.co/datasets/shekar-ai/Neyshekar) (`tts` config): `fa` (Persian), from its predefined test split (2,098 samples), scored with CER. A `tts_validation` config, from its validation split, is reserved for development. See the [dataset card](https://huggingface.co/datasets/hf-audio/neyshekar_eval) for how prompts and targets are paired.
 5. [ZTTS2-Eval](https://github.com/Zyphra/ZTTS2-Eval) Mini ([Zyphra/ztts2_eval_mini](https://huggingface.co/datasets/Zyphra/ztts2_eval_mini), public): the benchmark's coreset panels, run and reported as two datasets: `clean` (`ztts2_mini_clean`: FLEURS-R, 35 languages, 3,500 items) and `in_the_wild` (`ztts2_mini_itw`: VoxBlink2, 20 languages, 1,919 items). In-The-Wild is wired in but opt-in, as it is not on the leaderboard yet. Transcribed with Whisper-large-v3 for languages it introduces: `fil` (Tagalog), `sv`, `da`, `hu`, `uk`, `nb`, `he`, `bg`, `hr`, `sk`, `ca` and `ms`, and with Qwen3-ASR for the rest.
-6. [Gradium TTS Hard Sentences](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610) (`tts` config): `en`, `fr`, `es`, `pt` (Portuguese), and `de` (500 samples per language, text only so no voice cloning). Wired in but opt-in, as it is not on the leaderboard yet: runs and `open_results_pr.py` skip it unless it is named (`ONLY_DATASETS="gradium"`, `--targets gradium`).
+6. [Gradium TTS Hard Sentences](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610) (`tts` config): `en`, `fr`, `es`, `pt` (Portuguese), and `de` (500 samples per language, text only so no voice cloning), redistributed publicly (CC BY 4.0) as [hf-audio/gradium-hard-sentences-202610](https://huggingface.co/datasets/hf-audio/gradium-hard-sentences-202610) with each sentence's structured entities extracted (`entities`, `entity_spans`; see `scripts/prepare_gradium_eval.py`).
 
 While human preference is the ultimate decider, **arenas cannot scale to keep up with the pace of TTS releases**. To this end, we use objective metrics to evaluate models on complementary aspects of performance:
 
@@ -75,11 +75,8 @@ Unfortunately the licenses of [Seed TTS](https://github.com/BytedanceSpeech/seed
 (tts_leaderboard) git clone git@github.com:QwenAudio/CV3-Eval.git
 # -- upload to your account on HF
 (tts_leaderboard) python scripts/prepare_cv3_eval.py YOUR_USERNAME/cv3_eval
-
-# gradium eval
-(tts_leaderboard) python scripts/prepare_gradium_eval.py YOUR_USERNAME/gradium_eval
 ```
-Keep the repo names (`seed_tts_eval`, `cv3_eval`, `gradium_eval`) as above, so that `DATASET_NAMESPACE=YOUR_USERNAME` points every job at your copies.
+Keep the repo names (`seed_tts_eval`, `cv3_eval`) as above, so that `DATASET_NAMESPACE=YOUR_USERNAME` points every job at your copies.
 
 The [MiniMax](https://huggingface.co/datasets/MiniMaxAI/TTS-Multilingual-Test-Set) test set is CC BY-SA 4.0, so it is redistributed publicly as [hf-audio/minimax_eval](https://huggingface.co/datasets/hf-audio/minimax_eval) and jobs use it by default (`MINIMAX_EVAL_PATH`); no copy of your own is needed.
 
@@ -180,10 +177,10 @@ Useful environment variables (see [scripts/tts_jobs_common.sh](scripts/tts_jobs_
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATASET_NAMESPACE` | `hf-audio` | Namespace holding your private `seed_tts_eval` / `cv3_eval` / `gradium_eval` copies |
+| `DATASET_NAMESPACE` | `hf-audio` | Namespace holding your private `seed_tts_eval` / `cv3_eval` copies |
 | `RESULTS_BUCKET` | `hf-audio/tts_leaderboard_h200` | Bucket the jobs write to |
 | `MAX_EVAL_SAMPLES` | `-1` (all) | Cap samples per split, e.g. `8` for a smoke test |
-| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw` and `gradium`) | Only run these of the backend's datasets (naming an opt-in one includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw gradium`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
+| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw`) | Only run these of the backend's datasets (naming `ztts2_mini_itw` includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw gradium`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
 | `ONLY_LANGS` | (all) | Only run the splits in these languages, e.g. `"en zh"` |
 | `DRY_RUN` | `false` | Print the (model, split) combos a run would submit, without submitting anything |
 | `STAGES` | `generate transcribe sim utmos` | Subset of stages, e.g. `"transcribe sim"` to re-score existing wavs. Add the optional `komos` stage to score Korean (`ko`) outputs |

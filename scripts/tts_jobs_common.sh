@@ -30,15 +30,16 @@ BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[1]}")" && pwd)"   # the sourcing bac
 # ── Shared config (all env-overridable) ─────────────────────────────────────
 SPACE="${SPACE:-bezzam/evals}"                                   # shared scorer image (stages 2 & 3)
 RESULTS_BUCKET="${RESULTS_BUCKET:-hf-audio/tts_leaderboard_h200}"   # shared HF bucket (per-model folders)
-# HF namespace holding your PRIVATE copies of the Seed-TTS / CV3 / Gradium eval datasets (push them with
-# scripts/prepare_{seed_tts,cv3,gradium}_eval.py). Only supplies the defaults below — DATASET_PATH /
-# CV3_EVAL_PATH / GRADIUM_EVAL_PATH can name any repo.
+# HF namespace holding your PRIVATE copies of the Seed-TTS / CV3 eval datasets (their licenses forbid
+# redistribution; push them with scripts/prepare_{seed_tts,cv3}_eval.py). Only supplies the defaults
+# below — DATASET_PATH / CV3_EVAL_PATH can name any repo.
 DATASET_NAMESPACE="${DATASET_NAMESPACE:-hf-audio}"
 # Seed-TTS repo; also the repo of a raw DATASET_CONFIGS line without a 4th field.
 DEFAULT_DATASET_PATH="${DATASET_PATH:-${DATASET_NAMESPACE}/seed_tts_eval}"
 # The other eval sets (registry under "Datasets" below).
 CV3_EVAL_PATH="${CV3_EVAL_PATH:-${DATASET_NAMESPACE}/cv3_eval}"
-GRADIUM_EVAL_PATH="${GRADIUM_EVAL_PATH:-${DATASET_NAMESPACE}/gradium_eval}"
+# Gradium hard sentences are CC BY 4.0, so everyone uses the one public copy (scripts/prepare_gradium_eval.py).
+GRADIUM_EVAL_PATH="${GRADIUM_EVAL_PATH:-hf-audio/gradium-hard-sentences-202610}"
 # MiniMax is CC BY-SA 4.0, so everyone uses the one public copy (scripts/prepare_minimax_eval.py).
 MINIMAX_EVAL_PATH="${MINIMAX_EVAL_PATH:-hf-audio/minimax_eval}"
 # Neyshekar (Persian) is CC0, so everyone uses the one public copy (scripts/prepare_neyshekar_eval.py).
@@ -59,8 +60,8 @@ MAX_EVAL_SAMPLES="${MAX_EVAL_SAMPLES:--1}"   # -1 = all; set e.g. 8 to smoke-tes
 # Restrict a run to some of the backend's datasets / languages (see "Datasets" below), e.g.
 # ONLY_DATASETS="minimax" ONLY_LANGS="de fr". Datasets by registry name (seed_tts cv3 minimax neyshekar
 # ztts2_mini_clean ztts2_mini_itw gradium) or repo name (minimax_eval; ztts2_eval_mini covers both ZTTS2 panels).
-# Empty (default) runs every dataset and supported language, except the opt-in ztts2_mini_itw and gradium
-# (run them by naming them here).
+# Empty (default) runs every dataset and supported language, except the opt-in ztts2_mini_itw (run it by
+# naming it here).
 ONLY_LANGS="${ONLY_LANGS:-}"
 ONLY_DATASETS="${ONLY_DATASETS:-}"
 # DRY_RUN=true: print the (model, dataset, split) combos a run would submit, and submit nothing.
@@ -142,11 +143,10 @@ dataset_splits() {
         gradium)    printf 'tts/%s ' en fr es pt de ;;
     esac
 }
-# Opt-in datasets: wired in, but not run by default (not on the leaderboard yet; gradium also needs its
-# dataset pushed first); a run includes one only
+# Opt-in datasets: wired in, but not run by default (not on the leaderboard yet); a run includes one only
 # when ONLY_DATASETS names it (by registry name, or ztts2_eval_mini for both ZTTS2 panels), e.g.
 # ONLY_DATASETS="ztts2_mini_itw".
-OPT_IN_DATASETS="ztts2_mini_itw gradium"
+OPT_IN_DATASETS="ztts2_mini_itw"
 # Datasets without prompt audio: skipped in voice-clone mode.
 TEXT_ONLY_DATASETS="gradium"
 DATASETS=""
