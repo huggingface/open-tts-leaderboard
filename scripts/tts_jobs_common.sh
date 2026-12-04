@@ -38,6 +38,8 @@ DATASET_NAMESPACE="${DATASET_NAMESPACE:-hf-audio}"
 DEFAULT_DATASET_PATH="${DATASET_PATH:-${DATASET_NAMESPACE}/seed_tts_eval}"
 # The other eval sets (registry under "Datasets" below).
 CV3_EVAL_PATH="${CV3_EVAL_PATH:-${DATASET_NAMESPACE}/cv3_eval}"
+# Gradium hard sentences are CC BY 4.0, so everyone uses the one public copy (scripts/prepare_gradium_eval.py).
+GRADIUM_EVAL_PATH="${GRADIUM_EVAL_PATH:-hf-audio/gradium-hard-sentences-202610}"
 # MiniMax is CC BY-SA 4.0, so everyone uses the one public copy (scripts/prepare_minimax_eval.py).
 MINIMAX_EVAL_PATH="${MINIMAX_EVAL_PATH:-hf-audio/minimax_eval}"
 # Neyshekar (Persian) is CC0, so everyone uses the one public copy (scripts/prepare_neyshekar_eval.py).
@@ -57,7 +59,7 @@ UTMOS_FLAVOR="${UTMOS_FLAVOR:-l4x1}"         # stage 4 flavor
 MAX_EVAL_SAMPLES="${MAX_EVAL_SAMPLES:--1}"   # -1 = all; set e.g. 8 to smoke-test
 # Restrict a run to some of the backend's datasets / languages (see "Datasets" below), e.g.
 # ONLY_DATASETS="minimax" ONLY_LANGS="de fr". Datasets by registry name (seed_tts cv3 minimax neyshekar
-# ztts2_mini_clean ztts2_mini_itw) or repo name (minimax_eval; ztts2_eval_mini covers both ZTTS2 panels).
+# ztts2_mini_clean ztts2_mini_itw gradium) or repo name (minimax_eval; ztts2_eval_mini covers both ZTTS2 panels).
 # Empty (default) runs every dataset and supported language, except the opt-in ztts2_mini_itw (run it by
 # naming it here).
 ONLY_LANGS="${ONLY_LANGS:-}"
@@ -114,7 +116,7 @@ SCORER_IMAGE="hf.co/spaces/${SPACE}"
 # take one); "config/split:lang" names the language when they differ. `case`, not associative arrays, so
 # this runs on macOS bash 3.2. Escape hatch for a one-off set: append raw
 # "config split asr_language [dataset_path]" lines to DATASET_CONFIGS before run_pipeline.
-DATASET_NAMES="seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw"   # every dataset, in expansion order
+DATASET_NAMES="seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw gradium"   # every dataset, in expansion order
 dataset_repo() {
     case "$1" in
         seed_tts)   echo "${DEFAULT_DATASET_PATH}" ;;
@@ -122,6 +124,7 @@ dataset_repo() {
         minimax)    echo "${MINIMAX_EVAL_PATH}" ;;
         neyshekar)  echo "${NEYSHEKAR_EVAL_PATH}" ;;
         ztts2_mini_clean|ztts2_mini_itw) echo "${ZTTS2_EVAL_MINI_PATH}" ;;
+        gradium)    echo "${GRADIUM_EVAL_PATH}" ;;
     esac
 }
 dataset_splits() {
@@ -136,12 +139,16 @@ dataset_splits() {
         ztts2_mini_clean) printf 'clean/%s ' en zh de es fr it ja ko ru pt ar hi tr pl id th fil nl vi cs sv da \
                               fi el hu ro uk nb he bg hr sk ca ms fa ;;
         ztts2_mini_itw)   printf 'in_the_wild/%s ' en zh de es fr it ja ko ru pt ar hi id tr tl:fil pl th nl uk vi ;;
+        # Gradium TTS hard sentences (500/language; scripts/prepare_gradium_eval.py). Text only: no voice cloning.
+        gradium)    printf 'tts/%s ' en fr es pt de ;;
     esac
 }
 # Opt-in datasets: wired in, but not run by default (not on the leaderboard yet); a run includes one only
 # when ONLY_DATASETS names it (by registry name, or ztts2_eval_mini for both ZTTS2 panels), e.g.
 # ONLY_DATASETS="ztts2_mini_itw".
 OPT_IN_DATASETS="ztts2_mini_itw"
+# Datasets without prompt audio: skipped in voice-clone mode.
+TEXT_ONLY_DATASETS="gradium"
 DATASETS=""
 for _name in ${DATASET_NAMES}; do
     [[ " ${OPT_IN_DATASETS} " == *" ${_name} "* ]] || DATASETS+="${DATASETS:+ }${_name}"
@@ -524,6 +531,8 @@ run_pipeline() {
                 continue
             fi
             [[ -n "${ONLY_LANGS}" && " ${ONLY_LANGS} " != *" ${ASR_LANG} "* ]] && continue
+            # Text-only datasets have no reference audio to clone from: fixed-voice runs only.
+            [[ "${CLONE}" == "true" && " ${TEXT_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]] && continue
             # Skip combos the model can't do at all — synthesizing Chinese with an English-only
             # checkpoint produces English-phoneme gibberish and a meaningless (>100%) CER.
             if ! supports_language "${ASR_LANG}"; then
