@@ -138,8 +138,14 @@ TTFA_TARGETS=(
     "index-tts|index-tts|bezzam/evals-indextts|IndexTeam/IndexTTS-2.5|--language=${TTFA_LANG}"
     "inflect-nano-v1|inflect-nano|bezzam/evals-inflect|owensong/Inflect-Nano-v1|"
     "inflect-micro-v2|inflect-v2|bezzam/evals-inflect-v2|owensong/Inflect-Micro-v2|"
+    "inflect-mini-v3|inflect-v3|${INFLECT_V3_SPACE:-bezzam/evals-inflect-v3}|owensong/Inflect-Mini-v3|"
+    "inflect-micro-v3|inflect-v3|${INFLECT_V3_SPACE:-bezzam/evals-inflect-v3}|owensong/Inflect-Micro-v3|"
+    # Atom is CPU-only (its runtime sets CUDA_VISIBLE_DEVICES=''); probed with TTFA_DEVICE=cpu.
+    "inflect-atom-v3|inflect-v3|${INFLECT_V3_SPACE:-bezzam/evals-inflect-v3}|owensong/Inflect-Atom-v3|"
     "inflect-nano-v2|inflect-v2|bezzam/evals-inflect-v2|owensong/Inflect-Nano-v2|"
     "kokoro|kokoro|bezzam/evals-kokoro|hexgrad/Kokoro-82M|"
+    # Kokoro's image plus safetensors (as nano-edge-tts/submit_jobs.sh). Streams: first block of tts.stream.
+    "nano-edge-tts|nano-edge-tts|bezzam/evals-kokoro|drmhse/nano-edge-tts-standalone|--voice=af_heart --threads=1"
     # GPU only: liquid-audio hard-codes its detokenizer to CUDA (audiocpp-lfm2-audio below covers CPU).
     "lfm2-audio|lfm2-audio|bezzam/evals-lfm2-audio|LiquidAI/LFM2.5-Audio-1.5B|--voice=us_female"
     # Streams: the codec decodes the first speech frame as soon as it is sampled (lfm3-audio/run_eval.py).
@@ -160,6 +166,8 @@ TTFA_TARGETS=(
     "paradee|paradee|bezzam/evals-paradee|sahilmahendrakar/Paradee-8M-v1.0|"
     # No Space: public PyTorch image + pip install from paradee-v1.3/job_image.sh. English voice as in its eval.
     "paradee-v1.3|paradee-v1.3||sahilmahendrakar/Paradee-8M-v1.3|--voice=af_heart"
+    # No Space: public PyTorch image + pip install from reverb/job_image.sh. The English preset voice, as in its eval.
+    "reverb|reverb||software-mansion/Reverb-TTS|--language=${TTFA_LANG}"
     "pocket-tts|pocket-tts|bezzam/evals-pocket|kyutai/pocket-tts|--language=${TTFA_LANG}"
     "qwen3tts|qwen3tts|bezzam/evals-qwentts|Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice|--speaker=Aiden --mode=custom_voice --language=${TTFA_LANG}"
     # The same checkpoint under andimarafioti/faster-qwen3-tts (CUDA graphs, incremental audio).
@@ -231,10 +239,34 @@ TTFA_TARGETS=(
     # --threads=1 (not the cgroup quota): the model card's setting and the fastest (see pivo/submit_jobs.sh).
     # Timestamps the first 10 ms frame of PiVo's own iter_audio; the g2p_en fallback is inside the clock.
     "pivo|pivo|bezzam/evals-pivo|empero-ai/PiVo-1.4M|--voice=Pi --threads=1"
+    # NumPy CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh sanotts
+    # No Space: python:3.12-slim + pip install from sanotts/job_image.sh. One target per English voice;
+    # Whole-utterance synthesis (streaming: false) except the too-long fallback; --threads=1 as in the eval.
+    "sanotts-heart|sanotts||ampixa/sanoTTS|--voice=heart --threads=1"
+    "sanotts-amy|sanotts||ampixa/sanoTTS|--voice=amy --threads=1"
+    "sanotts-heart-nano|sanotts||ampixa/sanoTTS|--voice=heart-nano --threads=1"
+    # ONNX Runtime CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh pawp-tts-1.5m
+    # No Space: python:3.12-slim + pip install from pawp_tts/job_image.sh. Bounded-halo streaming runner,
+    # first chunk 60 ms; --threads=1 as in the eval so TTFA is independent of host cores.
+    "pawp-tts-1.5m|pawp_tts||Firoj112/pawp-tts-1.5m|--threads=1"
+    "pawp-tts-300k|pawp_tts||Firoj112/pawp-tts-300k|--threads=1"
+    # CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh tiny-voca-f2
+    # No Space: python:3.12-slim + pip install from tiny-voca/job_image.sh. One target per voice;
+    # whole-utterance synthesis (no streaming API); --threads=1 as in the eval.
+    "tiny-voca-f2|tiny-voca||n4ze3m/tiny-voca|--voice=F2 --threads=1"
+    "tiny-voca-m2|tiny-voca||n4ze3m/tiny-voca|--voice=M2 --threads=1"
+    # CPU: TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh suxin-light
+    # Same Space image as quality via suxin-light/job_image.sh (empty space field). CPU jobs do
+    # not redo apt-get. CUDA still swaps onnxruntime-gpu at job start. Sentence/clause streaming
+    # (first piece immediate); --threads=1 (quality submit_jobs.sh defaults to 4). One-sentence
+    # prompts have nothing to stream.
+    "suxin-light|suxin-light||TEQUILA123/suxin-light|--threads=1"
     # HTTP CLIENTS of an inference server the job starts itself (see the preamble in submit_one);
     # --server_pid makes a dead server fail the wait immediately.
     "voxtral-tts|voxtral-tts|bezzam/evals-voxtral|mistralai/Voxtral-4B-TTS-2603|--base_url=http://localhost:${VLLM_PORT} --server_pid=\${SERVER_PID}"
     "higgs|higgs|bezzam/evals-higgs|bosonai/higgs-tts-3-4b|--host=127.0.0.1 --port=${SGLANG_PORT}"
+    # Streams one chunk per passage; CUDA runs the WebGPU bundle, TTFA_DEVICE=cpu the LiteRT bundle (both in the image).
+    "scyllasband|scyllasband|${SCYLLASBAND_SPACE:-spybyscript/evals-scyllasband}|spybyscript/scyllasband|"
 )
 if ${PHONON_SELECTED}; then
     TTFA_TARGETS+=(
@@ -244,7 +276,32 @@ if ${PHONON_SELECTED}; then
 fi
 
 # Backends whose run_eval.py has no --voice_clone flag at all; passing one would be an error.
-NO_CLONE_FLAG="inflect-nano inflect-v2 kokoro lfm2-audio lfm3-audio magpie-tts paradee paradee-v1.3 phonon photon pivo qwen3tts qwen3tts-fast supertonic vibevoice_realtime voxtral-tts woof"
+NO_CLONE_FLAG=(
+    inflect-nano
+    inflect-v2
+    inflect-v3
+    kokoro
+    lfm2-audio
+    lfm3-audio
+    magpie-tts
+    nano-edge-tts
+    paradee
+    paradee-v1.3
+    pawp_tts
+    phonon
+    photon
+    pivo
+    qwen3tts
+    qwen3tts-fast
+    scyllasband
+    sanotts
+    supertonic
+    suxin-light
+    tiny-voca
+    vibevoice_realtime
+    voxtral-tts
+    woof
+)
 
 # run_eval.py writes to its own output roots (outside Git, mode 0700) and names the sidecar itself,
 # so Phonon skips the generic run/rename/copy below; `preamble` is submit_one's CPU thread cap.
@@ -312,7 +369,7 @@ submit_one() {
     # Every backend takes --device (run_eval_utils.add_common_args); HTTP clients (voxtral-tts,
     # higgs) accept and ignore it, since their GPU belongs to the server process.
     local device_flag="--device=${TTFA_DEVICE}"
-    [[ " ${NO_CLONE_FLAG} " == *" ${backend} "* ]] || \
+    [[ " ${NO_CLONE_FLAG[*]} " == *" ${backend} "* ]] || \
         clone_flag=$([[ "${VOICE_CLONE}" == "true" ]] && echo "--voice_clone" || echo "--no-voice_clone")
 
     # HTTP-client backends start their own inference server first, as their generate_stage does.
@@ -348,6 +405,9 @@ submit_one() {
     fi
 
     case "${backend}" in
+        nano-edge-tts)
+            setup="pip install --no-cache-dir -q safetensors &&"
+            ;;
         fishaudio-drama-3)
             # Explicit TTFA_FLAVOR / TTFA_DEVICE=cpu: the FP8 experts need sm_89+ (Triton rejects fp8e4nv on A100).
             if [[ "${FLAVOR}" != h200 ]]; then

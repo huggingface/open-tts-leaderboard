@@ -50,7 +50,7 @@ MODEL_REVISIONS = {
 # Voice cloning: voices/<SHA-256 of a reference clip>.safetensors holds that clip's speaker latents,
 # and index.json maps "<dataset>/<config>/<split>" to {row id: SHA-256}.
 CLONE_VOICES_REPO = "gradium/phonon-leaderboard-clone-voices"
-CLONE_VOICES_REVISION = "b394ef2baf1d8db9c695bdc9acb0cb1693eff005"
+CLONE_VOICES_REVISION = "0cae39a9a17ee56c8171de5496318c8824c70569"
 
 
 def file_hash(path):
@@ -431,7 +431,7 @@ def main(args):
             raise ValueError("Use namespace/name model labels and Hub datasets.")
     if Path(args.dataset_path).exists():
         raise ValueError("Local datasets cannot satisfy an immutable Hub revision pin.")
-    if args.dataset not in ("tts", "zero_shot") or not re.fullmatch(r"[\w-]+", args.voice):
+    if args.dataset not in ("tts", "zero_shot", "clean", "in_the_wild") or not re.fullmatch(r"[\w-]+", args.voice):
         raise ValueError("Select a standard dataset configuration and an explicit preset name.")
 
     if not args.dataset_revision:
