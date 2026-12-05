@@ -64,6 +64,28 @@ MAX_EVAL_SAMPLES="${MAX_EVAL_SAMPLES:--1}"   # -1 = all; set e.g. 8 to smoke-tes
 # naming it here).
 ONLY_LANGS="${ONLY_LANGS:-}"
 ONLY_DATASETS="${ONLY_DATASETS:-}"
+# FIXED_REF_DIR: fixed external per-language reference for reference-required backends (AuK,
+# IndexTTS-2.5, CosyVoice3) on text-only datasets (e.g. gradium), which have no in-split audio to use
+# as the fixed-voice reference. Point it at a directory visible inside the job — e.g. a path under the
+# mounted results bucket, /results/_phonon_refs — holding ref_<lang>.wav plus refs.json
+# ({ "<lang>": {"text": "<transcript>", ...} }). Each fixed-voice (--no-voice_clone) generate job then
+# conditions on that language's clip (--prompt_audio_path/--prompt_text) instead of a dataset sample.
+# Empty (default) = unchanged behaviour. set_prompt_ref populates PROMPT_REF_SETUP/PROMPT_REF_ARGS for
+# the current ASR_LANG; a backend's generate_stage calls it and injects both into its run_eval command.
+FIXED_REF_DIR="${FIXED_REF_DIR:-}"
+set_prompt_ref() {
+    PROMPT_REF_SETUP=""; PROMPT_REF_ARGS=""
+    [[ -z "${FIXED_REF_DIR}" || "${VOICE_CLONE}" == "true" ]] && return 0
+    PROMPT_REF_ARGS=" --prompt_audio_path=${FIXED_REF_DIR}/ref_${ASR_LANG}.wav"
+    # Some backends condition on the reference transcript too (AuK, CosyVoice3); others take audio only
+    # (IndexTTS-2.5). A backend sets PROMPT_REF_WITH_TEXT=false to skip --prompt_text. When used, read
+    # the transcript in-container from refs.json; $PROMPT_TEXT and the python call stay literal here
+    # (single-quoted / backslash-escaped) so they evaluate inside the job.
+    if [[ "${PROMPT_REF_WITH_TEXT:-true}" != "false" ]]; then
+        PROMPT_REF_SETUP="PROMPT_TEXT=\"\$(python3 -c 'import json;print(json.load(open(\"${FIXED_REF_DIR}/refs.json\"))[\"${ASR_LANG}\"][\"text\"])')\" &&"
+        PROMPT_REF_ARGS="${PROMPT_REF_ARGS} --prompt_text=\"\$PROMPT_TEXT\""
+    fi
+}
 # DRY_RUN=true: print the (model, dataset, split) combos a run would submit, and submit nothing.
 DRY_RUN="${DRY_RUN:-false}"
 ASR_BATCH_SIZE="${ASR_BATCH_SIZE:-32}"       # ASR minibatch (lower if it OOMs)
