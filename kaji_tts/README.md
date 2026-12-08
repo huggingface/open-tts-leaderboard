@@ -5,6 +5,7 @@ text-to-speech model with one fixed male voice (24 kHz). CPU-only, ONNX (`onnxru
 
 - Stages: `generate`, `transcribe`, `utmos` (no SIM: fixed voice, no cloning).
 - Languages on the leaderboard: `en`.
+- Gated repo, access granted automatically: `HF_TOKEN` must belong to an account that accepted the terms.
 - Threads: 1 (`KAJI_THREADS`), so RTFx does not depend on the host's core count.
 
 Smoke test from the repo root:

@@ -2,6 +2,8 @@
 # HF Jobs TTS eval — Kaji TTS backend (fixed voice → generate → transcribe → UTMOS → score;
 # no SIM). English. Runs locally; submits HF Jobs.
 # Usage: HF_TOKEN=hf_... bash kaji_tts/submit_jobs.sh ["pujan888/kaji-tts" ...]
+# The HF_TOKEN must belong to an account with access to the gated model repo (access is granted automatically after
+# accepting the terms on https://huggingface.co/pujan888/kaji-tts).
 # Smoke test: MAX_EVAL_SAMPLES=8 bash kaji_tts/submit_jobs.sh
 # Shared orchestration (stages 2/3, injection, logging, scoring) lives in scripts/tts_jobs_common.sh.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common.sh"

@@ -6,6 +6,9 @@ model with one fixed male voice at 24 kHz. CPU-only; inference is one ONNX graph
 pure-Python text front end shipped in the repo (``kaji_front/``, NumPy only), loaded through ``kaji.py``.
 No espeak-ng, no git, no torch.
 
+The model repo is gated (custom non-commercial license, access is granted automatically): the job's HF_TOKEN
+must belong to an account that has accepted the terms at https://huggingface.co/pujan888/kaji-tts.
+
 Text handling: the text gets a closing full stop if it has none, is split into sentences, and each sentence
 is one ONNX call; a sentence the model cannot read in one call is cut at commas, then between words. The
 sentences are joined with 0.25 s of silence and peak-limited to 0.99. A text with nothing to pronounce is
