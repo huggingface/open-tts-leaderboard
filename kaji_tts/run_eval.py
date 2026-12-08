@@ -33,9 +33,9 @@ SAMPLE_RATE = 24000
 PEAK = 0.99
 GAP = np.zeros(SAMPLE_RATE // 4, dtype=np.float32)   # 0.25 s between sentences
 
-# Pinned model repo revision (filled in with the release commit).
+# Pinned model repo revision (main on 2026-12-08).
 MODEL_REVISIONS = {
-    "pujan888/kaji-tts": None,   # 1,185,229 params
+    "pujan888/kaji-tts": "b860b6e8a244f4f37d6135f3cd9c1519e9a3eee2",   # 1,185,229 params
 }
 # Only the inference files: not the samples or the banner.
 ALLOW_PATTERNS = ["kaji.onnx", "kaji.py", "kaji_front/**"]
