@@ -62,15 +62,16 @@ class PhoneNumbersTest(unittest.TestCase):
         # A short arithmetic run is left as separate numbers, never merged into one digit blob.
         self.assertDiffer("en", "It is 2 plus 2 is 4.", "It is 224 is 4.")
 
-    def test_multilingual_localizes_and_preserves_zero(self):
-        # The multilingual path reads the spaced digits out with num2words in the language, keeping
-        # the leading zeros; a grouped cardinal reading ("vingt ...") is a different form and differs.
-        self.assertSame(
-            "fr",
-            "Appelez le 020 7946 0018.",
-            "Appelez le zéro deux zéro sept neuf quatre six zéro zéro un huit.",
+    def test_multilingual_does_not_digit_expand(self):
+        # The multilingual path does NOT read phone numbers out digit by digit: num2words would
+        # spell each digit ("null zwei null ..."), but the models read grouped cardinals, so a
+        # digit-by-digit reference mismatches badly. A phone number is read as written, like any
+        # other number -- so the digit-by-digit reading is a *different* form here.
+        self.assertDiffer(
+            "de",
+            "Rufen Sie 0 2 0 7 9 4 6 0 0 1 8 an.",
+            "Rufen Sie 020 7946 0018 an.",
         )
-        self.assertDiffer("fr", "Appelez le 020 7946 0018.", "Appelez le vingt sept mille neuf cent quarante six dix huit.")
 
 
 if __name__ == "__main__":
