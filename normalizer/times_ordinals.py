@@ -42,8 +42,15 @@ def expand_times_and_ordinals(text: str, lang: str) -> str:
     """Raw text: times, ordinals and Roman numerals to the words they are read with."""
     if lang == "en":
         # "1:15 a.m." is read "one fifteen", which the number normalizer writes "115"; "5:00 a.m." is "five a.m.".
-        return re.sub(r"\b(\d{1,2}):(\d{2})(?=\s?(?i:[ap]\.?\s?m)\b)",
+        text = re.sub(r"\b(\d{1,2}):(\d{2})(?=\s?(?i:[ap]\.?\s?m)\b)",
                       lambda m: m.group(1) if m.group(2) == "00" else m.group(1) + m.group(2), text)
+        # A 24-hour clock time or a duration "HH:MM(:SS)" is read as its digits joined ("14:30" ->
+        # "fourteen thirty", "2:03:45" -> "two oh three forty-five"), so the colon grouping should
+        # not split it. Minutes/seconds 00-59 and no trailing digit or comma keep an aspect ratio
+        # ("16:9"), odds ("2:1") and a map scale ("1:25,000") out; am/pm times are handled above.
+        text = re.sub(r"(?<!\d)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?![\d,])(?!\s?(?i:[ap]\.?\s?m)\b)",
+                      lambda m: " " + "".join(g for g in m.groups() if g) + " ", text)
+        return text
     if lang in ("de", "es", "it"):
         # "10:00 Uhr" is read "zehn Uhr", "alle 10:00" "alle dieci", "15:00 UTC" "quince".
         text = re.sub(r"\b(\d{1,2}):00\b(?![.,]\d)", r"\1", text)

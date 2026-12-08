@@ -624,6 +624,78 @@ def expand_phone_runs(s: str, to_words: bool) -> str:
     return _PHONE_RUN.sub(repl, s)
 
 
+# A numeric date in the RAW text: three groups "D/M/Y", "D.M.Y", "D-M-Y" (day, month, 2- or 4-digit
+# year) or ISO "Y-M-D". A year group anchors every alternative, so a fraction ("1/4"), a ratio
+# ("24/7"), a dotted version ("0.4.388") or a year range ("2019-2023", one dash) is never matched.
+_DATE_RUN = re.compile(
+    r"(?<!\d)("
+    r"\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})"      # D/M/Y, D/M/YY
+    r"|\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})"   # D.M.Y
+    r"|\d{1,2}-\d{1,2}-(?:\d{4}|\d{2})"     # D-M-Y
+    r"|\d{4}-\d{1,2}-\d{1,2}"               # ISO Y-M-D
+    r")(?!\d)"
+)
+
+
+def expand_date_runs(s: str, to_words: bool) -> str:
+    """Read a numeric date out digit by digit, in the RAW text, preserving leading zeros.
+
+    Like a phone number, a date's grouping and leading zeros are a formatting choice the TTS does
+    not control ("14/03/2026", "2026-03-14"), and the groups are spoken out, leading zeros voiced
+    ("fourteen oh three ...", "the fourteenth of the third ..."). Reading every digit on its own
+    makes the reference grouping-invariant and keeps the leading zeros that int-parsing would drop
+    ("03" -> 3), so a model that voices the date correctly matches it while one that voices the
+    "/" or "-" separator out loud ("fourteen slash zero three ...") does not -- reading a separator
+    aloud is a defect and is penalized. `to_words` mirrors expand_phone_runs; only the English path
+    calls this (num2words would read the digits out one by one, which the grouped multilingual
+    readings do not match -- the same reason phones stay English-only).
+    """
+    def repl(match: Match[str]) -> str:
+        digits = [c for c in match.group() if c.isdigit()]
+        spoken = [_DIGIT_WORDS[int(d)] for d in digits] if to_words else digits
+        return " " + " ".join(spoken) + " "
+    return _DATE_RUN.sub(repl, s)
+
+
+# Math operators, read out around numbers in the RAW text, to their spoken words -- before symbols
+# are stripped (the reference drops them otherwise, while the TTS voices them: "7 − 3 = 4" is read
+# "seven minus three equals four"). The dominant English reading is used, so a model that voices the
+# operator matches and one that drops it ("seven three four") does not -- dropping it is a defect.
+# "<" and ">" are left alone (references and models both drop them); a "°" that begins "°C"/"°F" is
+# left for the unit expansion; "−" is the Unicode minus (U+2212), handled here before it folds to an
+# ASCII hyphen, and only between digits so a sign ("−12 °C") and a range ("2019-2023") are untouched.
+_DEGREE = re.compile(r"(\d)\s*°(?![CF])")
+_MATH_MINUS = re.compile(r"(\d)\s*−\s*(?=\d)")
+_PLUS_OPERATORS = (
+    re.compile(r"(?<=\w)\+(?=\w)"),            # "Ctrl+C"
+    re.compile(r"(?<=\s)\+(?=\s)"),            # "12 + 8"
+    re.compile(r"(?<=\s)\+(?=\s*[A-Za-z])"),   # "+ button"
+)
+
+
+def expand_math_symbols(s: str) -> str:
+    """Raw text: math operators read out around numbers to their spoken words (English)."""
+    s = s.replace("±", " plus or minus ").replace("×", " times ").replace("÷", " divided by ")
+    s = s.replace("≥", " greater than or equal to ").replace("≤", " less than or equal to ").replace("=", " equals ")
+    s = _DEGREE.sub(r"\1 degrees ", s)
+    s = _MATH_MINUS.sub(r"\1 minus ", s)
+    for pattern in _PLUS_OPERATORS:
+        s = pattern.sub(" plus ", s)
+    return s
+
+
+# Currency the Whisper number normalizer does not already fold to its symbol form. "N¢" is written
+# with the cent sign after the number, but a spoken "N cents" folds to "¢N", so "50¢" is read out as
+# "cents" to match. And a British amount "£7.50" is spoken "seven pounds and fifty pence", which the
+# normalizer leaves as "£7 and 50 pence"; folding that back to the decimal aligns the two.
+_CENTS = re.compile(r"(\d)\s*¢")
+_PENCE = re.compile(r"£(\d+)\s+and\s+(\d+)\s+pence")
+
+# "≥"/"≤" are read both "greater than or equal to" and "greater or equal to" (the "than" dropped);
+# fold the shorter reading up to the full one so either voicing of the symbol matches.
+_GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
+
+
 class EnglishTextNormalizer:
     def __init__(self, english_spelling_mapping=english_spelling_normalizer):
         self.ignore_patterns = r"\b(hmm|mm|mhm|mmm|uh|um|ah|aha|ahh|ahm|eh|ehehe|em|hm|huh|hum|mhum|uhm|umm|uhuh)\b"
@@ -690,8 +762,11 @@ class EnglishTextNormalizer:
         self.compound_words = english_compound_normalizer
 
     def __call__(self, s: str):
+        s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
+        s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
         s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
         s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
+        s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
@@ -716,6 +791,8 @@ class EnglishTextNormalizer:
         s = self.standardize_names(s)
         s = self.standardize_acronyms(s)
         s = fold_spoken_forms(s, "en")  # "+30" read "plus thirty" -> "30" (a sign); "miles an hour"
+        s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
+        s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
