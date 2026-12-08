@@ -590,30 +590,38 @@ class EnglishNameNormalizer:
         return " ".join(self.mapping.get(word, word) for word in s.split())
 
 
-_PHONE_DIGIT_RUN = re.compile(r"\b\d+(?:\s+\d+)+\b")
+# A phone / account number in the RAW text: >=2 digit groups joined by phone separators (space,
+# hyphen, parentheses) with an optional leading "+", e.g. "020 7946 0018", "+1 (415) 555-0132".
+# At least one separator must be a space, which excludes a dash-only range ("2019-2023").
+_PHONE_RUN = re.compile(r"\+?\d+(?:[ ()\-]*\d+)+")
+_DIGIT_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 
 
-def collapse_phone_digit_runs(s: str) -> str:
-    """Merge a run of >=3 space-separated digit groups totalling >=7 digits into one token.
+def expand_phone_runs(s: str, to_words: bool) -> str:
+    """Read a phone/account digit run out digit by digit, in the RAW text, preserving leading zeros.
 
-    A phone or account number ("020 7946 0018", "+44 20 7946 0018") is a digit sequence whose
-    grouping and spacing are a formatting choice the TTS does not control: the ASR regroups it
-    freely ("2079 4618", "4420794618"). Collapsing the run to its bare digits on both the
-    reference and the hypothesis removes that spurious disagreement. The thresholds keep ordinary
-    adjacent numbers apart: a two-number range ("2019 2023", "5 6000000") has only two groups, and
-    a short arithmetic run ("2 2 4" from "2 + 2 = 4") has fewer than seven digits. Runs separated
-    by a non-digit (a currency range "150000 £250000", "10 to 15") never match in the first place.
+    A phone number's grouping is a formatting choice the TTS does not control ("020 7946 0018" vs
+    "+44 20 7946 0018"), and it is spoken digit by digit, leading zeros included ("oh two oh ..."):
+    reading each digit on its own makes the comparison grouping-invariant and keeps the leading
+    zeros that int-parsing would otherwise drop ("020" -> 20). Done here, before any number
+    normalization, so a model that voices the zeros is credited and one that drops them is not.
 
-    Runs on the final normalized text, where numbers are digits, so it affects the English path;
-    the multilingual path reads digits out as words (num2words), leaving nothing to collapse.
+    `to_words` picks the digit form for the path that follows: the English normalizer turns number
+    *words* into digits, so it gets words ("zero two zero ...", which it rejoins to "020..."); the
+    multilingual path turns *digits* into words via num2words, so it gets spaced single digits
+    ("0 2 0 ...", which num2words localizes per language). The thresholds leave ordinary numbers
+    alone: a run needs a space (so dash-only ranges never match), two groups and at least nine
+    total digits -- the length of a full phone/account number, which excludes a short arithmetic run
+    ("2 + 2") and a space-respaced date ("2 10 2026", at most eight digits).
     """
     def repl(match: Match[str]) -> str:
         run = match.group()
-        groups = run.split()
-        if len(groups) >= 3 and sum(c.isdigit() for c in run) >= 7:
-            return "".join(groups)
-        return run
-    return _PHONE_DIGIT_RUN.sub(repl, s)
+        digits = [c for c in run if c.isdigit()]
+        if " " not in run or len(digits) < 9 or len(re.findall(r"\d+", run)) < 2:
+            return run
+        spoken = [_DIGIT_WORDS[int(d)] for d in digits] if to_words else digits
+        return " " + " ".join(spoken) + " "
+    return _PHONE_RUN.sub(repl, s)
 
 
 class EnglishTextNormalizer:
@@ -683,6 +691,7 @@ class EnglishTextNormalizer:
 
     def __call__(self, s: str):
         s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
+        s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
@@ -714,6 +723,5 @@ class EnglishTextNormalizer:
         s = re.sub(r"([^0-9])%", r"\1 ", s)
 
         s = re.sub(r"\s+", " ", s)  # replace any successive whitespace characters with a space
-        s = collapse_phone_digit_runs(s.strip())  # phone/account digit groups: one token on both sides
 
         return s

@@ -2,7 +2,7 @@ import re
 
 import num2words
 from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
-from normalizer.normalizer import collapse_phone_digit_runs
+from normalizer.normalizer import expand_phone_runs
 from normalizer.arabic import fold_arabic
 from normalizer.persian import PersianTextNormalizer
 from normalizer.hindi import normalize_hi_numbers_after, normalize_hi_numbers_before
@@ -89,6 +89,9 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
         # and sign regexes only match ASCII "-", so the reference would keep the symbol while the ASR
         # reads it "minus ...". Folding it here (both reference and hypothesis pass through) aligns them.
         s = s.replace("−", "-")
+        # Phone/account numbers read out digit by digit (spaced digits here; num2words then
+        # localizes each, preserving leading zeros that a grouped cardinal reading would drop).
+        s = expand_phone_runs(s, to_words=False)
         if lang == "vi":
             s = self._normalize_vi_numbers(s)
         elif lang == "hi":
@@ -111,7 +114,6 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
             if lang in DECIMAL_WORDS:
                 s = self._fold_decimal_readings(s, lang)
             s = fold_time_readings(s, lang)
-        s = collapse_phone_digit_runs(s)  # phone/account digit groups: one token on both sides
         return s
 
 

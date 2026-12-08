@@ -1,10 +1,11 @@
-"""Phone/account numbers: a multi-group digit run normalizes to one token, regardless of grouping
-(normalizer.collapse_phone_digit_runs).
+"""Phone/account numbers read out digit by digit, leading zeros kept (normalizer.expand_phone_runs).
 
-The grouping and spacing of a phone number ("020 7946 0018", "+44 20 7946 0018") is a formatting
-choice the TTS does not control, and the ASR regroups it freely. Collapsing a run of >=3 digit
-groups totalling >=7 digits on both the reference and the hypothesis removes that spurious WER.
-Two-number ranges (two groups) and short arithmetic runs (<7 digits) must be left alone.
+A phone number's grouping and spacing are a formatting choice the TTS does not control, and it is
+spoken digit by digit with its leading zeros ("oh two oh ..."). Reading every digit on its own, in
+the raw text before int-parsing, makes the comparison grouping-invariant AND keeps the leading
+zeros that int-parsing would drop ("020" -> 20) -- so a model that voices the zeros matches the
+reference and one that drops them does not. Two-number ranges (dash, not space), short arithmetic
+runs (<7 digits) and two-group runs with no space must be left alone.
 
 Run from the repository root: python -m unittest discover tests
 """
@@ -32,43 +33,44 @@ class PhoneNumbersTest(unittest.TestCase):
             with self.subTest(lang=lang, reference=reference, reading=reading):
                 self.assertNotEqual(norm(lang, reading), expected)
 
-    def test_grouping_invariant(self):
-        # Same digits in >=3 groups, grouped differently (as the ASR regroups a phone number) and as
-        # one unbroken run -> one token either way.
+    def test_grouping_invariant_and_zero_preserving(self):
+        # Same digits, grouped differently and spoken digit by digit (leading zeros voiced) -> one form.
         self.assertSame(
             "en",
-            "Call 415 555 1234 today.",
-            "Call 4155551234 today.",
-            "Call 41 55 55 12 34 today.",
+            "Call us on 020 7946 0018.",
+            "Call us on 0207 946 0018.",
+            "Call us on oh two oh seven nine four six oh oh one eight.",
+            "Call us on zero two zero seven nine four six zero zero one eight.",
         )
-        # International prefix split off then regrouped.
+        # International prefix split off then regrouped (no leading zero here) -> same digit string.
         self.assertSame(
             "en",
-            "Dial 44 20 7946 1018 from abroad.",
-            "Dial 4420 7946 1018 from abroad.",
-            "Dial 442079461018 from abroad.",
+            "Dial +44 20 7946 0018 from abroad.",
+            "Dial 44 2079 460018 from abroad.",
+            "Dial 442079460018 from abroad.",
         )
 
-    def test_two_group_run_not_collapsed(self):
-        # The gate needs >=3 groups: a two-group split is left as written, so it does not match the
-        # one-token form (a deliberate guard so ranges and two-number pairs are never merged).
-        self.assertDiffer("en", "Call 4155551234 today.", "Call 4155 551234 today.")
+    def test_dropped_leading_zero_is_an_error(self):
+        # A reading that drops the leading zero is a different number and must not match.
+        self.assertDiffer("en", "Call us on 020 7946 0018.", "Call us on 20 7946 18.")
+        self.assertDiffer("en", "The hotline is 0800 123 4567.", "The hotline is 800 123 4567.")
 
-    def test_two_group_ranges_not_collapsed(self):
-        # A two-number range is only two groups, so it is never merged into one number.
-        self.assertDiffer("en", "The 2019 2023 figures are shown.", "The 20192023 figures are shown.")
-        self.assertDiffer("en", "It grew 1500 2500 units.", "It grew 15002500 units.")
-
-    def test_short_runs_not_collapsed(self):
-        # Fewer than seven digits across the run (e.g. an arithmetic expression) stays separate.
+    def test_ranges_and_arithmetic_untouched(self):
+        # A dash-only range never matches (needs a space); a short run has fewer than seven digits.
+        self.assertDiffer("en", "The 2019-2023 figures are shown.", "The 20192023 figures are shown.")
         self.assertDiffer("en", "The code is 12 34 56 here.", "The code is 123456 here.")
+        # A short arithmetic run is left as separate numbers, never merged into one digit blob.
+        self.assertDiffer("en", "It is 2 plus 2 is 4.", "It is 224 is 4.")
 
-    def test_multilingual_grouping_preserved(self):
-        # The multilingual path spells digits out (num2words), so a same-grouping phone number
-        # matches itself but the collapse does not run there; a single unbroken run reads as one
-        # cardinal and so does NOT match the grouped reading (a known limit of the English-only fold).
-        self.assertSame("fr", "Appelez le 04 15 55 12 34.", "Appelez le 04 15 55 12 34.")
-        self.assertDiffer("fr", "Appelez le 04 15 55 12 34.", "Appelez le 0415551234.")
+    def test_multilingual_localizes_and_preserves_zero(self):
+        # The multilingual path reads the spaced digits out with num2words in the language, keeping
+        # the leading zeros; a grouped cardinal reading ("vingt ...") is a different form and differs.
+        self.assertSame(
+            "fr",
+            "Appelez le 020 7946 0018.",
+            "Appelez le zéro deux zéro sept neuf quatre six zéro zéro un huit.",
+        )
+        self.assertDiffer("fr", "Appelez le 020 7946 0018.", "Appelez le vingt sept mille neuf cent quarante six dix huit.")
 
 
 if __name__ == "__main__":
