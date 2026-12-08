@@ -83,6 +83,11 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     def __call__(self, s, lang=None):
         if lang == "fa":
             return persian_normalizer(s)
+        # Unicode minus (U+2212 "−") -> ASCII hyphen-minus, before any number/decimal handling. Some
+        # references write a signed number with U+2212 ("−3,5 °C", "−12 °C"), but the number, decimal
+        # and sign regexes only match ASCII "-", so the reference would keep the symbol while the ASR
+        # reads it "minus ...". Folding it here (both reference and hypothesis pass through) aligns them.
+        s = s.replace("−", "-")
         if lang == "vi":
             s = self._normalize_vi_numbers(s)
         elif lang == "hi":
