@@ -590,6 +590,32 @@ class EnglishNameNormalizer:
         return " ".join(self.mapping.get(word, word) for word in s.split())
 
 
+_PHONE_DIGIT_RUN = re.compile(r"\b\d+(?:\s+\d+)+\b")
+
+
+def collapse_phone_digit_runs(s: str) -> str:
+    """Merge a run of >=3 space-separated digit groups totalling >=7 digits into one token.
+
+    A phone or account number ("020 7946 0018", "+44 20 7946 0018") is a digit sequence whose
+    grouping and spacing are a formatting choice the TTS does not control: the ASR regroups it
+    freely ("2079 4618", "4420794618"). Collapsing the run to its bare digits on both the
+    reference and the hypothesis removes that spurious disagreement. The thresholds keep ordinary
+    adjacent numbers apart: a two-number range ("2019 2023", "5 6000000") has only two groups, and
+    a short arithmetic run ("2 2 4" from "2 + 2 = 4") has fewer than seven digits. Runs separated
+    by a non-digit (a currency range "150000 £250000", "10 to 15") never match in the first place.
+
+    Runs on the final normalized text, where numbers are digits, so it affects the English path;
+    the multilingual path reads digits out as words (num2words), leaving nothing to collapse.
+    """
+    def repl(match: Match[str]) -> str:
+        run = match.group()
+        groups = run.split()
+        if len(groups) >= 3 and sum(c.isdigit() for c in run) >= 7:
+            return "".join(groups)
+        return run
+    return _PHONE_DIGIT_RUN.sub(repl, s)
+
+
 class EnglishTextNormalizer:
     def __init__(self, english_spelling_mapping=english_spelling_normalizer):
         self.ignore_patterns = r"\b(hmm|mm|mhm|mmm|uh|um|ah|aha|ahh|ahm|eh|ehehe|em|hm|huh|hum|mhum|uhm|umm|uhuh)\b"
@@ -688,5 +714,6 @@ class EnglishTextNormalizer:
         s = re.sub(r"([^0-9])%", r"\1 ", s)
 
         s = re.sub(r"\s+", " ", s)  # replace any successive whitespace characters with a space
+        s = collapse_phone_digit_runs(s.strip())  # phone/account digit groups: one token on both sides
 
         return s

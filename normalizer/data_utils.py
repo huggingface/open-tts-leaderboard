@@ -2,6 +2,7 @@ import re
 
 import num2words
 from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
+from normalizer.normalizer import collapse_phone_digit_runs
 from normalizer.arabic import fold_arabic
 from normalizer.persian import PersianTextNormalizer
 from normalizer.hindi import normalize_hi_numbers_after, normalize_hi_numbers_before
@@ -110,6 +111,7 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
             if lang in DECIMAL_WORDS:
                 s = self._fold_decimal_readings(s, lang)
             s = fold_time_readings(s, lang)
+        s = collapse_phone_digit_runs(s)  # phone/account digit groups: one token on both sides
         return s
 
 
