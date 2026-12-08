@@ -664,11 +664,11 @@ def expand_date_runs(s: str, to_words: bool) -> str:
 # "<" and ">" are left alone (references and models both drop them); a "°" that begins "°C"/"°F" is
 # left for the unit expansion; "−" is the Unicode minus (U+2212), handled here before it folds to an
 # ASCII hyphen, and only between digits so a sign ("−12 °C") and a range ("2019-2023") are untouched.
-_DEGREE = re.compile(r"(\d)\s*°(?![CF])")
+_DEGREE = re.compile(r"(\d)\s*°(?!\s?[CF])")
 _MATH_MINUS = re.compile(r"(\d)\s*−\s*(?=\d)")
 _PLUS_OPERATORS = (
     re.compile(r"(?<=\w)\+(?=\w)"),            # "Ctrl+C"
-    re.compile(r"(?<=\s)\+(?=\s)"),            # "12 + 8"
+    re.compile(r"(?<=\d\s)\+(?=\s\d)"),        # "12 + 8" (between numbers, not a "+44" prefix/sign)
     re.compile(r"(?<=\s)\+(?=\s*[A-Za-z])"),   # "+ button"
 )
 

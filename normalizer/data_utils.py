@@ -5,7 +5,7 @@ from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
 from normalizer.arabic import fold_arabic
 from normalizer.persian import PersianTextNormalizer
 from normalizer.hindi import normalize_hi_numbers_after, normalize_hi_numbers_before
-from normalizer.spoken_forms import expand_written_forms, fold_spoken_forms, number_words
+from normalizer.spoken_forms import expand_math_operators, expand_written_forms, fold_spoken_forms, number_words
 from normalizer.times_ordinals import expand_times_and_ordinals, fold_time_readings
 
 # Decimal numbers, in the languages whose transcripts read them in words ("drei Komma sieben", "cinco punto ocho",
@@ -83,6 +83,9 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     def __call__(self, s, lang=None):
         if lang == "fa":
             return persian_normalizer(s)
+        # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
+        # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
+        s = expand_math_operators(s, lang)
         # Unicode minus (U+2212 "−") -> ASCII hyphen-minus, before any number/decimal handling. Some
         # references write a signed number with U+2212 ("−3,5 °C", "−12 °C"), but the number, decimal
         # and sign regexes only match ASCII "-", so the reference would keep the symbol while the ASR

@@ -64,9 +64,14 @@ ABBREVIATIONS = {
 VARIANTS = {
     # "degrees C" is a common English reading of "°C".
     "en": {"kilometers an hour": "kilometers per hour", "miles an hour": "miles per hour", "degrees c": "degrees celsius"},
-    "de": {"kilo": "kilogramm", "metern": "meter", "saint": "sankt"},
+    "de": {"kilo": "kilogramm", "metern": "meter", "saint": "sankt",
+           # math operators: the "oder" is often dropped in the comparison readings.
+           "größer gleich": "größer oder gleich", "kleiner gleich": "kleiner oder gleich"},
     "es": {"kilómetros hora": "kilómetros por hora", "kilómetros h": "kilómetros por hora"},
-    "fr": {"kilomètres heure": "kilomètres par heure"},
+    "fr": {"kilomètres heure": "kilomètres par heure",
+           # "×" is read both "fois" and "multiplié par" (with agreement); fold to one.
+           "multiplié par": "fois", "multipliée par": "fois", "multipliés par": "fois"},
+    "pt": {"grau": "graus"},  # "°" read "grau" (singular) or "graus"
     "it": {"chilometri per ora": "chilometri orari", "chilometri all ora": "chilometri orari",
            "chilometri ora": "chilometri orari", "chilometro ora": "chilometri orari"},
     "pl": {"procenta": "procent"},
@@ -77,6 +82,46 @@ VARIANTS = {
 
 # The word for a "+" sign, dropped before a number (the "+" itself is stripped with the other symbols).
 PLUS_WORDS = {"de": {"plus"}, "es": {"más", "mas"}, "ru": {"плюс"}}
+
+# Math operators in the references, read out around numbers to their spoken words (same idea as the
+# English expand_math_symbols): the reference drops the symbol while the TTS voices it, so a model
+# that voices the operator matches and one that drops or mis-reads it is penalized. The dominant
+# reading per language is used; "<" / ">" are read aloud in German ("kleiner als" / "größer als")
+# but dropped by the other languages' models, so only German expands them.
+MATH_OPERATORS = {
+    "de": {"±": "plus minus", "×": "mal", "÷": "geteilt durch", "=": "gleich",
+           "≥": "größer oder gleich", "≤": "kleiner oder gleich", "<": "kleiner als", ">": "größer als"},
+    "fr": {"±": "plus ou moins", "×": "fois", "÷": "divisé par", "=": "égale",
+           "≥": "supérieur ou égal à", "≤": "inférieur ou égal à"},
+    "es": {"±": "más o menos", "×": "por", "÷": "entre", "=": "igual",
+           "≥": "mayor o igual que", "≤": "menor o igual que"},
+    "pt": {"±": "mais ou menos", "×": "vezes", "÷": "dividido por", "=": "igual",
+           "≥": "maior ou igual a", "≤": "menor ou igual a"},
+}
+MATH_DEGREE = {"de": "grad", "fr": "degrés", "es": "grados", "pt": "graus"}
+MATH_MINUS = {"de": "minus", "fr": "moins", "es": "menos", "pt": "menos"}
+MATH_PLUS = {"de": "plus", "fr": "plus", "es": "más", "pt": "mais"}
+_DEGREE_NUM = re.compile(r"(\d)\s*°(?!\s?[CF])")  # bare degree, not "°C"/"°F"/"° C" (a temperature unit)
+_MATH_MINUS_NUM = re.compile(r"(\d)\s*−\s*(?=\d)")  # Unicode minus (U+2212) between digits
+_PLUS_OPERATORS = (
+    re.compile(r"(?<=\w)\+(?=\w)"),            # "Strg+C"
+    re.compile(r"(?<=\d\s)\+(?=\s\d)"),        # "12 + 8" (between numbers, not a "+33" prefix/sign)
+    re.compile(r"(?<=\s)\+(?=\s*[^\W\d_])"),   # "+ button" / "+-Taste"
+)
+
+
+def expand_math_operators(text: str, lang: str) -> str:
+    """Raw text: math operators read out around numbers to their spoken words (per language)."""
+    ops = MATH_OPERATORS.get(lang)
+    if ops is None:
+        return text
+    for symbol, word in ops.items():
+        text = text.replace(symbol, f" {word} ")
+    text = _DEGREE_NUM.sub(rf"\1 {MATH_DEGREE[lang]} ", text)
+    text = _MATH_MINUS_NUM.sub(rf"\1 {MATH_MINUS[lang]} ", text)
+    for pattern in _PLUS_OPERATORS:
+        text = pattern.sub(f" {MATH_PLUS[lang]} ", text)
+    return text
 
 
 @lru_cache(maxsize=None)
