@@ -638,7 +638,7 @@ _DATE_RUN = re.compile(
 
 
 def expand_date_runs(s: str, to_words: bool) -> str:
-    """Read a numeric date out digit by digit, in the RAW text, preserving leading zeros.
+    """Read a numeric date as joined numbers, in the RAW text; leading zeros are not voiced.
 
     Like a phone number, a date's grouping and leading zeros are a formatting choice the TTS does
     not control ("14/03/2026", "2026-03-14"), and the groups are spoken out, leading zeros voiced
@@ -651,10 +651,42 @@ def expand_date_runs(s: str, to_words: bool) -> str:
     readings do not match -- the same reason phones stay English-only).
     """
     def repl(match: Match[str]) -> str:
-        digits = [c for c in match.group() if c.isdigit()]
-        spoken = [_DIGIT_WORDS[int(d)] for d in digits] if to_words else digits
-        return " " + " ".join(spoken) + " "
+        # Groups are read as numbers, so a leading zero is NOT voiced ("14/03/2026" -> "fourteen
+        # three twenty twenty six"); the groups are joined, as the English number normalizer
+        # joins the spoken reading. "fourteen oh three ..." is therefore a different (wrong) reading.
+        groups = [str(int(g)) for g in re.findall(r"\d+", match.group())]
+        return " " + "".join(groups) + " "
     return _DATE_RUN.sub(repl, s)
+
+
+_MONTHS = ("january february march april may june july august september october november december").split()
+_MONTH = "(" + "|".join(_MONTHS) + ")"
+_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
+_DAY_OF_MONTH = re.compile(rf"\b(?:the )?{_DAY}(?: of)? {_MONTH}\b(?: (\d{{4}})\b)?")   # "(the) 14th (of) march (2026)"
+_MONTH_DAY = re.compile(rf"\b{_MONTH} (?:the )?{_DAY}\b(?: (\d{{4}})\b)?")      # "march (the) 14th (2026)"
+# "march fourteen twenty twenty six" (cardinal day, no ordinal): the number normalizer fuses the day
+# and the year into one number ("march 142026"), so split a 1-2 digit day off a 19xx/20xx year.
+_MONTH_DAY_YEAR_FUSED = re.compile(rf"\b{_MONTH} (\d{{1,2}})((?:19|20)\d{{2}})\b")
+
+
+def fold_month_dates(s: str) -> str:
+    """Normalized text: a day-and-month date read either way folds to one form, shared with numeric dates.
+
+    "the fourteenth of march", "march fourteenth" and "14 march" are the same date, as is "14/03"
+    (see expand_date_runs): all fold to the joined numbers day, month (and year) -> "143" /
+    "1432026". Run after the number normalizer, so spoken ordinals are already "14th".
+    """
+    def repl(match: Match[str]) -> str:
+        a, b, year = match.groups()
+        day, month = (a, b) if a.isdigit() else (b, a)
+        if month == "may" and not year and not re.search(r"\d(st|nd|rd|th)\b|\bof\b", match.group()):
+            return match.group()  # "5 may be": the verb, not the month
+        return f"{int(day)}{_MONTHS.index(month) + 1}{year or ''}"
+    def fused(match: Match[str]) -> str:
+        month, day, year = match.groups()
+        return match.group() if not 1 <= int(day) <= 31 else f"{int(day)}{_MONTHS.index(month) + 1}{year}"
+    s = _MONTH_DAY_YEAR_FUSED.sub(fused, s)
+    return _MONTH_DAY.sub(repl, _DAY_OF_MONTH.sub(repl, s))
 
 
 # Math operators, read out around numbers in the RAW text, to their spoken words -- before symbols
@@ -794,6 +826,7 @@ class EnglishTextNormalizer:
         s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
+        s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)

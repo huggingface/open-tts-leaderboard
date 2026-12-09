@@ -45,12 +45,20 @@ class TimesTest(unittest.TestCase):
         self.assertSame("The store opens at 9:00 a.m.", "the store opens at 9 a.m.")
         self.assertSame("Call at 1:15 p.m.", "call at one fifteen p.m.")
 
-    def test_ratios_and_scales_untouched(self):
-        # Not times: the digits must stay grouped as written, so a digit-joined reading differs.
+    def test_ratios_and_scales_read_as_to(self):
+        # A ratio, odds or a map scale is read "N to M"; "by" and "colon" are accepted too.
+        self.assertSame("The aspect ratio is 16:9.", "the aspect ratio is sixteen to nine.",
+                        "the aspect ratio is sixteen by nine.", "the aspect ratio is sixteen colon nine.")
+        self.assertSame("The odds are 2:1.", "the odds are two to one.", "the odds are two by one.")
+        self.assertSame("The scale is 1:25,000.", "the scale is one to twenty-five thousand.",
+                        "the scale is one to 25,000.", "the scale is one by twenty five thousand.")
+
+    def test_ratios_not_read_as_a_clock_time(self):
+        # The digits must stay grouped as written, so a digit-joined reading differs.
         self.assertDiffer("The aspect ratio is 16:9.", "the aspect ratio is one hundred sixty nine.")
         self.assertDiffer("The odds are 2:1.", "the odds are twenty one.")
         self.assertDiffer("The scale is 1:25,000.", "the scale is one hundred twenty five thousand.")
-
+        self.assertDiffer("The aspect ratio is 16:9.", "the aspect ratio is sixteen nine.")
 
 if __name__ == "__main__":
     unittest.main()
