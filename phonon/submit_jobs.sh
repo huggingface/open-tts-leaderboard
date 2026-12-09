@@ -6,8 +6,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common
 
 TTS_SPACE="${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}"
 # The Space whose image holds each ptts release the models are evaluated with.
-PHONON_082_SPACE="${PHONON_082_SPACE:-Steveeeeeeen/evals-phonon-082}"
-runtime_space() { case "$1" in 0.4.0) echo "$TTS_SPACE" ;; 0.8.2) echo "$PHONON_082_SPACE" ;; esac; }
+PHONON_083_SPACE="${PHONON_083_SPACE:-Steveeeeeeen/evals-phonon-083}"
+runtime_space() { case "$1" in 0.4.0) echo "$TTS_SPACE" ;; 0.8.3) echo "$PHONON_083_SPACE" ;; esac; }
 RUN_EVAL_INJECT="$(inject_run_eval)"
 DEFAULT_STAGES="generate transcribe sim utmos"   # sim runs only when cloning
 SUPPORTS_VOICE_CLONE=true
@@ -25,16 +25,16 @@ PHONON_MODELS=(
     "gradium/phonon-40m-de de 0.4.0"
     "gradium/phonon-40m-es es 0.4.0"
     "gradium/phonon-40m-pt pt 0.4.0"
-    "gradium/phonon-40m-ar ar 0.8.2"
-    "gradium/phonon-40m-fi fi 0.8.2"
-    "gradium/phonon-40m-hi hi 0.8.2"
-    "gradium/phonon-40m-it it 0.8.2"
-    "gradium/phonon-40m-ja ja 0.8.2"
-    "gradium/phonon-40m-ko ko 0.8.2"
-    "gradium/phonon-40m-nl nl 0.8.2"
-    "gradium/phonon-40m-no nb 0.8.2"
-    "gradium/phonon-40m-pl pl 0.8.2"
-    "gradium/phonon-40m-sv sv 0.8.2"
+    "gradium/phonon-40m-ar ar 0.8.3"
+    "gradium/phonon-40m-fi fi 0.8.3"
+    "gradium/phonon-40m-hi hi 0.8.3"
+    "gradium/phonon-40m-it it 0.8.3"
+    "gradium/phonon-40m-ja ja 0.8.3"
+    "gradium/phonon-40m-ko ko 0.8.3"
+    "gradium/phonon-40m-nl nl 0.8.3"
+    "gradium/phonon-40m-no nb 0.8.3"
+    "gradium/phonon-40m-pl pl 0.8.3"
+    "gradium/phonon-40m-sv sv 0.8.3"
 )
 # model_field <model> <1: language | 2: runtime>
 model_field() {
@@ -76,7 +76,7 @@ for row in "${PHONON_MODELS[@]}"; do MODEL_CONFIGS+=("${row%% *}"); done
 [[ $# -eq 0 ]] || MODEL_CONFIGS=("$@")
 
 fail() { echo "Phonon: $*" >&2; exit 1; }
-for value in "$TTS_SPACE" "$PHONON_082_SPACE" "$RESULTS_BUCKET" "$DEFAULT_DATASET_PATH" "$CV3_EVAL_PATH"; do
+for value in "$TTS_SPACE" "$PHONON_083_SPACE" "$RESULTS_BUCKET" "$DEFAULT_DATASET_PATH" "$CV3_EVAL_PATH"; do
     [[ "$value" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "Use namespace/name resources."
 done
 [[ "$PHONON_THREADS" =~ ^[1-8]$ ]] || fail "Use 1–8 CPU threads."
