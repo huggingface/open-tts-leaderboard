@@ -55,7 +55,7 @@ MODELS = {
     "gradium/phonon-40m-ja": ("ja", "53d2df99cf35b31c48f150dd7ac33d042c00535a", "0.8.3"),
     "gradium/phonon-40m-ko": ("ko", "465cbb073b089036a411a2b4884be569ef59cc3d", "0.8.3"),
     "gradium/phonon-40m-nl": ("nl", "327dae12de9b8e6669f9a78ef0df08f13dc55b1d", "0.8.3"),
-    "gradium/phonon-40m-no": ("nb", "3de308dedc4abb72edbfdc2d049b5baf762d7189", "0.8.3"),
+    "gradium/phonon-40m-no": ("nb", "eb0c6051cf7c4737d4d72318c4140e5d95f72fd7", "0.8.3"),
     "gradium/phonon-40m-pl": ("pl", "e8c97ceb00e15e1273849ed1e2114c0950409baf", "0.8.3"),
     "gradium/phonon-40m-sv": ("sv", "0aa0272c5c36c98f82abe4c7019a76b5cd9296bd", "0.8.3"),
 }
