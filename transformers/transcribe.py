@@ -7,6 +7,10 @@ mirrors `transcribe()` in `transformers/run_eval.py`.
 ZTTS2-Eval Mini panel manifests use `--asr_profile ztts2` instead: ZTTS2-Eval's ASR, i.e. Whisper-large-v3 or
 Qwen3-ASR routed per language as ZTTS2-Eval routes them, at pinned revisions, with its repetition-loop guard. Each
 row it transcribes is stamped with `asr_profile` / `asr_model`.
+
+`--asr_profile omniasr` transcribes with Omnilingual ASR (omniASR-LLM-7B v2) at a pinned revision, conditioned on the
+language. It is for the languages Qwen3-ASR and Whisper are not used for here (see OMNIASR_LANGS), and stamps rows
+the same way.
 """
 
 import argparse
@@ -47,6 +51,36 @@ ZTTS2_LOOP_RATIO = 2.4
 ZTTS2_RETRY_KWARGS = {"repetition_penalty": 1.2, "max_new_tokens": 256}
 
 
+# ── omniasr profile: Omnilingual ASR, for the languages no other profile transcribes ─────────────
+OMNIASR_MODEL = ("hf-audio/omniasr-llm-7b-v2", "fb443900ac5b6eb2596459d3499657eb28690801")
+# Leaderboard language code -> Omnilingual ASR language code (its lang_ids.py). Passed explicitly, since the
+# processor's own ISO 639-1 mapping has no entry for the three-letter codes and picks another variant for some
+# (`mn`, `ps`, `uz`).
+# fmt: off
+OMNIASR_LANGS = {
+    "af": "afr_Latn", "am": "amh_Ethi", "as": "asm_Beng", "ast": "ast_Latn", "az": "aze_Latn", "ba": "bak_Cyrl",
+    "be": "bel_Cyrl", "bn": "ben_Beng", "bs": "bos_Latn", "ceb": "ceb_Latn", "ckb": "ckb_Arab", "cy": "cym_Latn",
+    "eo": "epo_Latn", "et": "ekk_Latn", "eu": "eus_Latn", "ff": "ful_Latn", "ga": "gle_Latn", "gl": "glg_Latn",
+    "gu": "guj_Gujr", "ha": "hau_Latn", "ht": "hat_Latn", "hy": "hye_Armn", "ig": "ibo_Latn", "is": "isl_Latn",
+    "jv": "jav_Latn", "ka": "kat_Geor", "kab": "kab_Latn", "kam": "kam_Latn", "kea": "kea_Latn", "kk": "kaz_Cyrl",
+    "km": "khm_Khmr", "kn": "kan_Knda", "ky": "kir_Cyrl", "la": "lat_Latn", "lb": "ltz_Latn", "lg": "lug_Latn",
+    "ln": "lin_Latn", "lt": "lit_Latn", "luo": "luo_Latn", "lv": "lav_Latn", "mhr": "mhr_Cyrl", "mi": "mri_Latn",
+    "mk": "mkd_Cyrl", "ml": "mal_Mlym", "mn": "khk_Cyrl", "mr": "mar_Deva", "mt": "mlt_Latn", "my": "mya_Mymr",
+    "ne": "nep_Deva", "nso": "nso_Latn", "ny": "nya_Latn", "oc": "oci_Latn", "om": "orm_Latn", "pa": "pan_Guru",
+    "ps": "pbt_Arab", "rw": "kin_Latn", "sd": "snd_Arab", "sl": "slv_Latn", "sn": "sna_Latn", "so": "som_Latn",
+    "sq": "als_Latn", "sr": "srp_Cyrl", "sw": "swh_Latn", "ta": "tam_Taml", "te": "tel_Telu", "tg": "tgk_Cyrl",
+    "ug": "uig_Arab", "umb": "umb_Latn", "ur": "urd_Arab", "uz": "uzn_Latn", "wo": "wol_Latn", "xh": "xho_Latn",
+    "yo": "yor_Latn", "zu": "zul_Latn",
+}
+# fmt: on
+# Transcripts of clips of up to 30 s reach over 400 of this tokenizer's tokens, so the leaderboard profile's 256
+# would cut some short (counted as deletions).
+OMNIASR_MAX_NEW_TOKENS = 1024
+# The 7B model leaves little of a 24 GB GPU: batches of 30 s clips peak near 26 GiB at 32 clips, 20 GiB at 16 and
+# 17 GiB at 8.
+OMNIASR_MAX_BATCH_SIZE = 8
+
+
 def _degenerate(text):
     """A repetition loop: the transcript compresses far more than natural text (run_wer.py `_degenerate`)."""
     b = text.encode("utf-8")
@@ -55,9 +89,13 @@ def _degenerate(text):
 
 def main(args):
     torch_dtype = getattr(torch, args.dtype)
-    ztts2 = args.asr_profile == "ztts2"
+    profile = args.asr_profile
+    ztts2 = profile == "ztts2"
+    omniasr = profile == "omniasr"
     if ztts2 and args.asr_language not in ZTTS2_LANGS:
         raise ValueError(f"--asr_profile ztts2 needs a ZTTS2-Eval language code, got {args.asr_language!r}")
+    if omniasr and args.asr_language not in OMNIASR_LANGS:
+        raise ValueError(f"--asr_profile omniasr needs a language in OMNIASR_LANGS, got {args.asr_language!r}")
 
     # ── Read manifest ────────────────────────────────────────────────────────
     with open(args.manifest_path, encoding="utf-8") as f:
@@ -76,12 +114,13 @@ def main(args):
         return cand if os.path.exists(cand) else p
 
     # ── Resume: decide what's left BEFORE paying for the ASR model ───────────
-    # Only transcribe rows without a prediction (unless --overwrite), or, under the ztts2 profile, rows
-    # transcribed by another one. Checked before the model load so re-running a finished split is ~free.
+    # Only transcribe rows without a prediction (unless --overwrite), or, under the ztts2 / omniasr profiles,
+    # rows transcribed by another one. Checked before the model load so re-running a finished split is ~free.
     todo = list(range(len(entries)))
     if not args.overwrite:
         todo = [i for i in todo
-                if not entries[i].get("pred_text") or (ztts2 and entries[i].get("asr_profile") != "ztts2")]
+                if not entries[i].get("pred_text")
+                or (profile != "leaderboard" and entries[i].get("asr_profile") != profile)]
     if len(todo) < len(entries):
         print(f"Resuming: {len(entries) - len(todo)} already transcribed, {len(todo)} remaining.")
     if not todo:
@@ -90,11 +129,13 @@ def main(args):
 
     # ── ASR model ─────────────────────────────────────────────────────────────
     whisper = ztts2 and args.asr_language not in ZTTS2_QWEN_LANGS
-    backend = "whisper" if whisper else "qwen"
+    backend = "whisper" if whisper else "omniasr" if omniasr else "qwen"
     if whisper:
         model_id, revision = ZTTS2_WHISPER_MODEL
     elif ztts2:
         model_id, revision = ZTTS2_QWEN_MODEL
+    elif omniasr:
+        model_id, revision = OMNIASR_MODEL
     else:
         model_id, revision = args.asr_model_id, None
     asr_processor = AutoProcessor.from_pretrained(model_id, revision=revision)
@@ -112,9 +153,16 @@ def main(args):
         language = ZTTS2_WHISPER_CODE.get(args.asr_language, args.asr_language)
     elif ztts2:
         language = args.asr_language if args.asr_language in ZTTS2_QWEN_HINT_LANGS else None
+    elif omniasr:
+        language = OMNIASR_LANGS[args.asr_language]
     else:
         language = args.asr_language or None  # '' => None => Qwen3-ASR auto-detects
-    max_new_tokens = ZTTS2_MAX_NEW_TOKENS if ztts2 else args.asr_max_new_tokens
+    if ztts2:
+        max_new_tokens = ZTTS2_MAX_NEW_TOKENS
+    elif omniasr:
+        max_new_tokens = OMNIASR_MAX_NEW_TOKENS
+    else:
+        max_new_tokens = args.asr_max_new_tokens
     print(f"ASR: {model_id}@{revision or 'main'} ({backend}), language={language or 'auto'}")
 
     # Cap clip length: a runaway generation padded into a batch can OOM the ASR encoder, and
@@ -136,6 +184,8 @@ def main(args):
             )
             output_ids = asr_model.generate(**inputs, **kw)
         generated_ids = output_ids[:, inputs["input_ids"].shape[1]:]
+        if omniasr:
+            return [t.strip() for t in asr_processor.decode(generated_ids, skip_special_tokens=True)]
         texts = asr_processor.decode(generated_ids, return_format="transcription_only")
         return [t.strip() for t in texts] if ztts2 else texts
 
@@ -166,20 +216,21 @@ def main(args):
     todo.sort(key=lambda i: entries[i].get("duration") or 0.0)
 
     # ── Transcribe in ASR minibatches; fill pred_text and persist after each chunk ─
-    for start in range(0, len(todo), args.asr_batch_size):
-        idxs = todo[start : start + args.asr_batch_size]
+    batch_size = min(args.asr_batch_size, OMNIASR_MAX_BATCH_SIZE) if omniasr else args.asr_batch_size
+    for start in range(0, len(todo), batch_size):
+        idxs = todo[start : start + batch_size]
         preds = transcribe([_resolve(entries[i]["audio_filepath"]) for i in idxs])
         for i, pred in zip(idxs, preds):
             entries[i]["pred_text"] = pred
             # The stamp marks the row as transcribed (an empty pred_text alone does not: stage 1
             # writes ""), which scoring and the SIM stage check before using the manifest.
             entries[i]["asr_model"] = f"{model_id}@{revision or 'main'}"
-            if ztts2:
-                entries[i]["asr_profile"] = "ztts2"
+            if profile != "leaderboard":
+                entries[i]["asr_profile"] = profile
         rewrite_manifest()  # persist progress so a crash doesn't lose completed chunks
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-        print(f"  transcribed {min(start + args.asr_batch_size, len(todo))}/{len(todo)}")
+        print(f"  transcribed {min(start + batch_size, len(todo))}/{len(todo)}")
 
     print("Manifest updated with transcriptions:", os.path.abspath(args.manifest_path))
 
@@ -207,7 +258,8 @@ if __name__ == "__main__":
         "--asr_batch_size",
         type=int,
         default=32,
-        help="Minibatch size for ASR transcription (clips are padded to the longest in the batch).",
+        help="Minibatch size for ASR transcription (clips are padded to the longest in the batch). "
+             "The omniasr profile uses at most OMNIASR_MAX_BATCH_SIZE.",
     )
     parser.add_argument(
         "--overwrite",
@@ -216,10 +268,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--asr_profile",
-        choices=["leaderboard", "ztts2"],
+        choices=["leaderboard", "ztts2", "omniasr"],
         default="leaderboard",
-        help="'ztts2': ZTTS2-Eval's ASR (Whisper-large-v3 / Qwen3-ASR routed per language, pinned, loop guard); "
-             "--asr_model_id is ignored.",
+        help="'ztts2': ZTTS2-Eval's ASR (Whisper-large-v3 / Qwen3-ASR routed per language, pinned, loop guard). "
+             "'omniasr': Omnilingual ASR (omniASR-LLM-7B v2, pinned), conditioned on the language. "
+             "--asr_model_id is ignored by both.",
     )
     parser.add_argument("--device", type=str, default="cuda", help="'cuda', 'cpu', or 'cuda:0'.")
     parser.add_argument("--dtype", type=str, default="bfloat16", help="ASR model dtype, e.g. 'bfloat16'.")

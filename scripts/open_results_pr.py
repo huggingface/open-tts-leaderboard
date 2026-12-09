@@ -20,12 +20,14 @@ Files written (all in that dataset repo):
     ztts2_mini_clean_voice_clone.csv  ... cloning each prompt (WER, RTFx, SIM + averages)
     ztts2_mini_itw.csv        ZTTS2-Eval Mini In-The-Wild, own/default voice (WER, RTFx + averages)
     ztts2_mini_itw_voice_clone.csv    ... cloning each prompt (WER, RTFx, SIM + averages)
+    higgs_ml.csv              Higgs-Multilingual-Eval, own/default voice (WER, RTFx + averages)
+    higgs_ml_voice_clone.csv  Higgs-Multilingual-Eval, cloning each prompt (WER, RTFx, SIM + averages)
     streaming.csv             time-to-first-audio, CPU and GPU           (TTFA, RTFx at batch 1)
 
 Every file but model_info.csv also has a free-text `Note` column, filled by --note (e.g. hardware
-caveats); a results file gets the column the first time a note is published to it. The Neyshekar and
-ZTTS2-Eval Mini files are created on their first publish; they are scored like every other dataset
-(the panel weights are not used).
+caveats); a results file gets the column the first time a note is published to it. The Neyshekar,
+ZTTS2-Eval Mini and Higgs-Multilingual-Eval files are created on their first publish; they are scored
+like every other dataset (the panel weights are not used).
 
 Usage:
     # dry run (default): show the rows that would be written
@@ -72,6 +74,7 @@ from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download  # noqa: 
 from huggingface_hub.errors import EntryNotFoundError  # noqa: E402
 
 from normalizer.eval_utils import SIM_BACKEND_SUFFIXES, UTMOS_COLUMN_LANGUAGES, KOMOS_LANGUAGES, default_multilingual, score_results  # noqa: E402
+from prepare_higgs_multilingual_eval import LANGUAGES as HIGGS_ML_LANGS  # noqa: E402
 from prepare_ztts2_eval_mini import PANEL_LANGS  # noqa: E402
 
 # Where the results live, and where they are published.
@@ -144,6 +147,9 @@ TARGETS = {
                              languages=PANEL_LANGS["in_the_wild"]),
     "ztts2_mini_itw_voice_clone": Target("ztts2_mini_itw_voice_clone.csv", "ztts2_eval_mini_in_the_wild_",
                                          voice_clone=True, languages=PANEL_LANGS["in_the_wild"]),
+    "higgs_ml": Target("higgs_ml.csv", "higgs_multilingual_eval_tts_", voice_clone=False, languages=HIGGS_ML_LANGS),
+    "higgs_ml_voice_clone": Target("higgs_ml_voice_clone.csv", "higgs_multilingual_eval_tts_", voice_clone=True,
+                                   languages=HIGGS_ML_LANGS),
 }
 # Wired in but not on the leaderboard yet (like ztts2_mini_itw in scripts/tts_jobs_common.sh): only
 # written when named in --targets.
