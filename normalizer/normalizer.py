@@ -590,6 +590,144 @@ class EnglishNameNormalizer:
         return " ".join(self.mapping.get(word, word) for word in s.split())
 
 
+# A phone / account number in the RAW text: >=2 digit groups joined by phone separators (space,
+# hyphen, parentheses) with an optional leading "+", e.g. "020 7946 0018", "+1 (415) 555-0132".
+# At least one separator must be a space, which excludes a dash-only range ("2019-2023").
+_PHONE_RUN = re.compile(r"\+?\d+(?:[ ()\-]*\d+)+")
+_DIGIT_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def expand_phone_runs(s: str, to_words: bool) -> str:
+    """Read a phone/account digit run out digit by digit, in the RAW text, preserving leading zeros.
+
+    A phone number's grouping is a formatting choice the TTS does not control ("020 7946 0018" vs
+    "+44 20 7946 0018"), and it is spoken digit by digit, leading zeros included ("oh two oh ..."):
+    reading each digit on its own makes the comparison grouping-invariant and keeps the leading
+    zeros that int-parsing would otherwise drop ("020" -> 20). Done here, before any number
+    normalization, so a model that voices the zeros is credited and one that drops them is not.
+
+    `to_words` picks the digit form for the path that follows: the English normalizer turns number
+    *words* into digits, so it gets words ("zero two zero ...", which it rejoins to "020..."); the
+    multilingual path turns *digits* into words via num2words, so it gets spaced single digits
+    ("0 2 0 ...", which num2words localizes per language). The thresholds leave ordinary numbers
+    alone: a run needs a space (so dash-only ranges never match), two groups and at least nine
+    total digits -- the length of a full phone/account number, which excludes a short arithmetic run
+    ("2 + 2") and a space-respaced date ("2 10 2026", at most eight digits).
+    """
+    def repl(match: Match[str]) -> str:
+        run = match.group()
+        digits = [c for c in run if c.isdigit()]
+        if " " not in run or len(digits) < 9 or len(re.findall(r"\d+", run)) < 2:
+            return run
+        spoken = [_DIGIT_WORDS[int(d)] for d in digits] if to_words else digits
+        return " " + " ".join(spoken) + " "
+    return _PHONE_RUN.sub(repl, s)
+
+
+# A numeric date in the RAW text: three groups "D/M/Y", "D.M.Y", "D-M-Y" (day, month, 2- or 4-digit
+# year) or ISO "Y-M-D". A year group anchors every alternative, so a fraction ("1/4"), a ratio
+# ("24/7"), a dotted version ("0.4.388") or a year range ("2019-2023", one dash) is never matched.
+_DATE_RUN = re.compile(
+    r"(?<!\d)("
+    r"\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})"      # D/M/Y, D/M/YY
+    r"|\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})"   # D.M.Y
+    r"|\d{1,2}-\d{1,2}-(?:\d{4}|\d{2})"     # D-M-Y
+    r"|\d{4}-\d{1,2}-\d{1,2}"               # ISO Y-M-D
+    r")(?!\d)"
+)
+
+
+def expand_date_runs(s: str, to_words: bool) -> str:
+    """Read a numeric date as joined numbers, in the RAW text; leading zeros are not voiced.
+
+    Like a phone number, a date's grouping and leading zeros are a formatting choice the TTS does
+    not control ("14/03/2026", "2026-03-14"), and the groups are spoken out, leading zeros voiced
+    ("fourteen oh three ...", "the fourteenth of the third ..."). Reading every digit on its own
+    makes the reference grouping-invariant and keeps the leading zeros that int-parsing would drop
+    ("03" -> 3), so a model that voices the date correctly matches it while one that voices the
+    "/" or "-" separator out loud ("fourteen slash zero three ...") does not -- reading a separator
+    aloud is a defect and is penalized. `to_words` mirrors expand_phone_runs; only the English path
+    calls this (num2words would read the digits out one by one, which the grouped multilingual
+    readings do not match -- the same reason phones stay English-only).
+    """
+    def repl(match: Match[str]) -> str:
+        # Groups are read as numbers, so a leading zero is NOT voiced ("14/03/2026" -> "fourteen
+        # three twenty twenty six"); the groups are joined, as the English number normalizer
+        # joins the spoken reading. "fourteen oh three ..." is therefore a different (wrong) reading.
+        groups = [str(int(g)) for g in re.findall(r"\d+", match.group())]
+        return " " + "".join(groups) + " "
+    return _DATE_RUN.sub(repl, s)
+
+
+_MONTHS = ("january february march april may june july august september october november december").split()
+_MONTH = "(" + "|".join(_MONTHS) + ")"
+_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
+_DAY_OF_MONTH = re.compile(rf"\b(?:the )?{_DAY}(?: of)? {_MONTH}\b(?: (\d{{4}})\b)?")   # "(the) 14th (of) march (2026)"
+_MONTH_DAY = re.compile(rf"\b{_MONTH} (?:the )?{_DAY}\b(?: (\d{{4}})\b)?")      # "march (the) 14th (2026)"
+# "march fourteen twenty twenty six" (cardinal day, no ordinal): the number normalizer fuses the day
+# and the year into one number ("march 142026"), so split a 1-2 digit day off a 19xx/20xx year.
+_MONTH_DAY_YEAR_FUSED = re.compile(rf"\b{_MONTH} (\d{{1,2}})((?:19|20)\d{{2}})\b")
+
+
+def fold_month_dates(s: str) -> str:
+    """Normalized text: a day-and-month date read either way folds to one form, shared with numeric dates.
+
+    "the fourteenth of march", "march fourteenth" and "14 march" are the same date, as is "14/03"
+    (see expand_date_runs): all fold to the joined numbers day, month (and year) -> "143" /
+    "1432026". Run after the number normalizer, so spoken ordinals are already "14th".
+    """
+    def repl(match: Match[str]) -> str:
+        a, b, year = match.groups()
+        day, month = (a, b) if a.isdigit() else (b, a)
+        if month == "may" and not year and not re.search(r"\d(st|nd|rd|th)\b|\bof\b", match.group()):
+            return match.group()  # "5 may be": the verb, not the month
+        return f"{int(day)}{_MONTHS.index(month) + 1}{year or ''}"
+    def fused(match: Match[str]) -> str:
+        month, day, year = match.groups()
+        return match.group() if not 1 <= int(day) <= 31 else f"{int(day)}{_MONTHS.index(month) + 1}{year}"
+    s = _MONTH_DAY_YEAR_FUSED.sub(fused, s)
+    return _MONTH_DAY.sub(repl, _DAY_OF_MONTH.sub(repl, s))
+
+
+# Math operators, read out around numbers in the RAW text, to their spoken words -- before symbols
+# are stripped (the reference drops them otherwise, while the TTS voices them: "7 − 3 = 4" is read
+# "seven minus three equals four"). The dominant English reading is used, so a model that voices the
+# operator matches and one that drops it ("seven three four") does not -- dropping it is a defect.
+# "<" and ">" are left alone (references and models both drop them); a "°" that begins "°C"/"°F" is
+# left for the unit expansion; "−" is the Unicode minus (U+2212), handled here before it folds to an
+# ASCII hyphen, and only between digits so a sign ("−12 °C") and a range ("2019-2023") are untouched.
+_DEGREE = re.compile(r"(\d)\s*°(?!\s?[CF])")
+_MATH_MINUS = re.compile(r"(\d)\s*−\s*(?=\d)")
+_PLUS_OPERATORS = (
+    re.compile(r"(?<=\w)\+(?=\w)"),            # "Ctrl+C"
+    re.compile(r"(?<=\d\s)\+(?=\s\d)"),        # "12 + 8" (between numbers, not a "+44" prefix/sign)
+    re.compile(r"(?<=\s)\+(?=\s*[A-Za-z])"),   # "+ button"
+)
+
+
+def expand_math_symbols(s: str) -> str:
+    """Raw text: math operators read out around numbers to their spoken words (English)."""
+    s = s.replace("±", " plus or minus ").replace("×", " times ").replace("÷", " divided by ")
+    s = s.replace("≥", " greater than or equal to ").replace("≤", " less than or equal to ").replace("=", " equals ")
+    s = _DEGREE.sub(r"\1 degrees ", s)
+    s = _MATH_MINUS.sub(r"\1 minus ", s)
+    for pattern in _PLUS_OPERATORS:
+        s = pattern.sub(" plus ", s)
+    return s
+
+
+# Currency the Whisper number normalizer does not already fold to its symbol form. "N¢" is written
+# with the cent sign after the number, but a spoken "N cents" folds to "¢N", so "50¢" is read out as
+# "cents" to match. And a British amount "£7.50" is spoken "seven pounds and fifty pence", which the
+# normalizer leaves as "£7 and 50 pence"; folding that back to the decimal aligns the two.
+_CENTS = re.compile(r"(\d)\s*¢")
+_PENCE = re.compile(r"£(\d+)\s+and\s+(\d+)\s+pence")
+
+# "≥"/"≤" are read both "greater than or equal to" and "greater or equal to" (the "than" dropped);
+# fold the shorter reading up to the full one so either voicing of the symbol matches.
+_GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
+
+
 class EnglishTextNormalizer:
     def __init__(self, english_spelling_mapping=english_spelling_normalizer):
         self.ignore_patterns = r"\b(hmm|mm|mhm|mmm|uh|um|ah|aha|ahh|ahm|eh|ehehe|em|hm|huh|hum|mhum|uhm|umm|uhuh)\b"
@@ -656,6 +794,11 @@ class EnglishTextNormalizer:
         self.compound_words = english_compound_normalizer
 
     def __call__(self, s: str):
+        s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
+        s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
+        s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
+        s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
+        s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
@@ -680,7 +823,10 @@ class EnglishTextNormalizer:
         s = self.standardize_names(s)
         s = self.standardize_acronyms(s)
         s = fold_spoken_forms(s, "en")  # "+30" read "plus thirty" -> "30" (a sign); "miles an hour"
+        s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
+        s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
+        s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)
