@@ -44,6 +44,9 @@ MINIMAX_EVAL_PATH="${MINIMAX_EVAL_PATH:-hf-audio/minimax_eval}"
 NEYSHEKAR_EVAL_PATH="${NEYSHEKAR_EVAL_PATH:-hf-audio/neyshekar_eval}"
 # ZTTS2-Eval Mini (coreset panels of ZTTS2-Eval; Clean CC-BY-4.0, In-The-Wild CC-BY-NC-SA-4.0)
 ZTTS2_EVAL_MINI_PATH="${ZTTS2_EVAL_MINI_PATH:-hf-audio/ztts2_eval_mini}"
+# Higgs-Multilingual-Eval is CC BY-SA 4.0, so everyone uses the one public copy
+# (scripts/prepare_higgs_multilingual_eval.py).
+HIGGS_ML_EVAL_PATH="${HIGGS_ML_EVAL_PATH:-hf-audio/higgs_multilingual_eval}"
 ORG_NAME="${ORG_NAME:-}"
 # Stage-1 (generation) flavor. IMPORTANT: keep this the SAME (h200) for EVERY backend — RTFx is
 # measured on the generation stage, so a uniform GPU is required for RTFx to be comparable across
@@ -57,7 +60,7 @@ UTMOS_FLAVOR="${UTMOS_FLAVOR:-l4x1}"         # stage 4 flavor
 MAX_EVAL_SAMPLES="${MAX_EVAL_SAMPLES:--1}"   # -1 = all; set e.g. 8 to smoke-test
 # Restrict a run to some of the backend's datasets / languages (see "Datasets" below), e.g.
 # ONLY_DATASETS="minimax" ONLY_LANGS="de fr". Datasets by registry name (seed_tts cv3 minimax neyshekar
-# ztts2_mini_clean ztts2_mini_itw) or repo name (minimax_eval; ztts2_eval_mini covers both ZTTS2 panels).
+# ztts2_mini_clean ztts2_mini_itw higgs_ml) or repo name (minimax_eval; ztts2_eval_mini covers both ZTTS2 panels).
 # Empty (default) runs every dataset and supported language, except the opt-in ztts2_mini_itw (run it by
 # naming it here).
 ONLY_LANGS="${ONLY_LANGS:-}"
@@ -114,7 +117,7 @@ SCORER_IMAGE="hf.co/spaces/${SPACE}"
 # take one); "config/split:lang" names the language when they differ. `case`, not associative arrays, so
 # this runs on macOS bash 3.2. Escape hatch for a one-off set: append raw
 # "config split asr_language [dataset_path]" lines to DATASET_CONFIGS before run_pipeline.
-DATASET_NAMES="seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw"   # every dataset, in expansion order
+DATASET_NAMES="seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw higgs_ml"   # every dataset, in expansion order
 dataset_repo() {
     case "$1" in
         seed_tts)   echo "${DEFAULT_DATASET_PATH}" ;;
@@ -122,6 +125,7 @@ dataset_repo() {
         minimax)    echo "${MINIMAX_EVAL_PATH}" ;;
         neyshekar)  echo "${NEYSHEKAR_EVAL_PATH}" ;;
         ztts2_mini_clean|ztts2_mini_itw) echo "${ZTTS2_EVAL_MINI_PATH}" ;;
+        higgs_ml)   echo "${HIGGS_ML_EVAL_PATH}" ;;
     esac
 }
 dataset_splits() {
@@ -136,6 +140,13 @@ dataset_splits() {
         ztts2_mini_clean) printf 'clean/%s ' en zh de es fr it ja ko ru pt ar hi tr pl id th fil nl vi cs sv da \
                               fi el hu ro uk nb he bg hr sk ca ms fa ;;
         ztts2_mini_itw)   printf 'in_the_wild/%s ' en zh de es fr it ja ko ru pt ar hi id tr tl:fil pl th nl uk vi ;;
+        # Higgs-Multilingual-Eval (100 voice-cloning samples/language): 110 languages. The 36 that other
+        # datasets cover use their codes (so `fil` and `nb`, as ZTTS2-Eval Mini); see asr_profile for the ASR.
+        higgs_ml)   printf 'tts/%s ' af am ar as ast az ba be bg bn bs ca ceb ckb cs cy da de el en eo es et eu \
+                        fa ff fi fil fr ga gl gu ha he hi hr ht hu hy id ig is it ja jv ka kab kam kea kk km kn \
+                        ko ky la lb lg ln lt luo lv mhr mi mk ml mn mr ms mt my nb ne nl nso ny oc om pa pl ps \
+                        pt ro ru rw sd sk sl sn so sq sr sv sw ta te tg th tr ug uk umb ur uz vi wo xh yo yue \
+                        zh zu ;;
     esac
 }
 # Opt-in datasets: wired in, but not run by default (not on the leaderboard yet); a run includes one only
@@ -172,9 +183,25 @@ expand_datasets() {
 }
 
 utmos_language() { [[ " ${UTMOS_LANGS} " == *" $1 "* ]]; }
-# ZTTS2-Eval Mini lines are transcribed with ZTTS2-Eval's ASR choice (transcribe.py --asr_profile ztts2:
-# Whisper-large-v3 / Qwen3-ASR routed per language); every other dataset keeps Qwen3-ASR.
-asr_profile() { if [[ "${DATASET_PATH##*/}" == "ztts2_eval_mini" ]]; then echo ztts2; else echo leaderboard; fi; }
+# The transcribe.py --asr_profile of the current combo (DATASET_PATH, ASR_LANG).
+# ZTTS2-Eval Mini lines are transcribed with ZTTS2-Eval's ASR choice (ztts2: Whisper-large-v3 / Qwen3-ASR
+# routed per language). Higgs-Multilingual-Eval keeps, for each language another dataset already covers,
+# the ASR that language has there: Qwen3-ASR (leaderboard) for HIGGS_ML_QWEN_LANGS and Whisper-large-v3
+# (through ztts2, which routes exactly these to it) for HIGGS_ML_WHISPER_LANGS. The 74 languages it
+# introduces use Omnilingual ASR (omniasr). Every other dataset keeps Qwen3-ASR.
+HIGGS_ML_QWEN_LANGS="ar cs de el en es fa fi fr hi id it ja ko nl pl pt ro ru th tr vi yue zh"
+HIGGS_ML_WHISPER_LANGS="bg ca da fil he hr hu ms nb sk sv uk"
+asr_profile() {
+    case "${DATASET_PATH##*/}" in
+        ztts2_eval_mini) echo ztts2 ;;
+        higgs_multilingual_eval)
+            if [[ " ${HIGGS_ML_QWEN_LANGS} " == *" ${ASR_LANG} "* ]]; then echo leaderboard
+            elif [[ " ${HIGGS_ML_WHISPER_LANGS} " == *" ${ASR_LANG} "* ]]; then echo ztts2
+            else echo omniasr
+            fi ;;
+        *) echo leaderboard ;;
+    esac
+}
 stage_enabled() { [[ " ${STAGES} " == *" $1 "* ]]; }
 
 # ── Injection helpers ────────────────────────────────────────────────────────

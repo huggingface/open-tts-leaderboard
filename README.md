@@ -10,10 +10,11 @@ The following datasets are used in the Open TTS Leaderboard:
 3. [MiniMax Multilingual](https://huggingface.co/datasets/MiniMaxAI/TTS-Multilingual-Test-Set) (`tts` config): 100 samples x 24 languages. (Thai is scored with CER; Ukrainian is not supported by ASR)
 4. [Neyshekar](https://huggingface.co/datasets/shekar-ai/Neyshekar) (`tts` config): `fa` (Persian), from its predefined test split (2,098 samples), scored with CER. A `tts_validation` config, from its validation split, is reserved for development. See the [dataset card](https://huggingface.co/datasets/hf-audio/neyshekar_eval) for how prompts and targets are paired.
 5. [ZTTS2-Eval](https://github.com/Zyphra/ZTTS2-Eval) Mini ([Zyphra/ztts2_eval_mini](https://huggingface.co/datasets/Zyphra/ztts2_eval_mini), public): the benchmark's coreset panels, run and reported as two datasets: `clean` (`ztts2_mini_clean`: FLEURS-R, 35 languages, 3,500 items) and `in_the_wild` (`ztts2_mini_itw`: VoxBlink2, 20 languages, 1,919 items). In-The-Wild is wired in but opt-in, as it is not on the leaderboard yet. Transcribed with Whisper-large-v3 for languages it introduces: `fil` (Tagalog), `sv`, `da`, `hu`, `uk`, `nb`, `he`, `bg`, `hr`, `sk`, `ca` and `ms`, and with Qwen3-ASR for the rest.
+6. [Higgs-Multilingual-Eval](https://github.com/boson-ai/Higgs-Multilingual-Eval) (`tts` config): 100 voice-cloning samples x 110 languages, one split per language. The 36 languages that the datasets above cover are transcribed as they are there (Qwen3-ASR, or Whisper-large-v3 for the twelve listed under ZTTS2-Eval Mini); the other 74 are transcribed with [Omnilingual ASR](https://huggingface.co/hf-audio/omniasr-llm-7b-v2). Burmese (`my`) and Khmer (`km`) are scored with CER.
 
 While human preference is the ultimate decider, **arenas cannot scale to keep up with the pace of TTS releases**. To this end, we use objective metrics to evaluate models on complementary aspects of performance:
 
-1. **Intelligibility**: word/character error rate (WER and CER) between the target text and the generated audio's transcript, using [Qwen3 ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) (top ranking open-source model on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard)) (ZTTS2-Eval Mini: routed per language, see above).
+1. **Intelligibility**: word/character error rate (WER and CER) between the target text and the generated audio's transcript, using [Qwen3 ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf) (top ranking open-source model on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard)) (ZTTS2-Eval Mini and Higgs-Multilingual-Eval: routed per language, see above).
 2. **Speed**: inverse real-time factor (RTFx) for batched offline inference on an H200 GPU, and time-to-first-audio (TTFA) for quantifying streaming batch size 1 latency on an A100 GPU and CPU.
 3. **Speaker similarity** by computing the cosine similarity (SIM) between [WavLM speaker embeddings](https://huggingface.co/bezzam/wavlm_large_finetune_seed_tts_eval) of the generated audio and the reference clip. Note that not all models support voice cloning, so those models are omitted from this evaluation.
 4. **Naturalness**: predicted MOS (1-5) with [UTMOS22 strong](https://github.com/tarepan/SpeechMOS) (UTMOS). UTMOS22 is trained on English only, so it is reported for `en` only. An optional [KOMOS](https://github.com/upskyy/komos) pilot reports Korean predicted MOS for `ko`.
@@ -83,6 +84,8 @@ Likewise, [Neyshekar](https://huggingface.co/datasets/shekar-ai/Neyshekar) (Pers
 
 [ZTTS2-Eval](https://github.com/Zyphra/ZTTS2-Eval) Mini is public as [Zyphra/ztts2_eval_mini](https://huggingface.co/datasets/Zyphra/ztts2_eval_mini) and jobs use it by default (`ZTTS2_EVAL_MINI_PATH`). It is built with `python scripts/prepare_ztts2_eval_mini.py --ztts2-root <ZTTS2-Eval checkout>` (the prompt audio comes from ZTTS2-Eval's `scripts/prep/download_data.py`). Its In-The-Wild part is CC-BY-NC-SA-4.0 (non-commercial).
 
+[Higgs-Multilingual-Eval](https://huggingface.co/datasets/bosonai/Higgs-Multilingual-Eval) is CC BY-SA 4.0, so it is redistributed publicly as [hf-audio/higgs_multilingual_eval](https://huggingface.co/datasets/hf-audio/higgs_multilingual_eval) and jobs use it by default (`HIGGS_ML_EVAL_PATH`). It is built with `python scripts/prepare_higgs_multilingual_eval.py`. A copy under another namespace must keep the repo name, which selects the ASR of each language.
+
 
 #### 4. Smoke test
 
@@ -147,7 +150,7 @@ flowchart LR
 ```
 
 1. **Generate** (`generate`): the backend's `run_eval.py` synthesizes every sample of the split and writes the wavs plus a JSONL manifest to `RESULTS_BUCKET`, in a folder per model.
-2. **Transcribe** (`transcribe`): [transformers/transcribe.py](transformers/transcribe.py) transcribes the wavs with [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), using the split's language as a hint. ZTTS2-Eval Mini splits use `--asr_profile ztts2` instead (Whisper-large-v3 or Qwen3-ASR per language, as ZTTS2-Eval).
+2. **Transcribe** (`transcribe`): [transformers/transcribe.py](transformers/transcribe.py) transcribes the wavs with [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf), using the split's language as a hint. ZTTS2-Eval Mini splits use `--asr_profile ztts2` instead (Whisper-large-v3 or Qwen3-ASR per language, as ZTTS2-Eval). Higgs-Multilingual-Eval splits use one of those two profiles for the languages they cover, and `--asr_profile omniasr` ([Omnilingual ASR](https://huggingface.co/hf-audio/omniasr-llm-7b-v2), at most 8 clips per batch to fit a 24 GB GPU) for the rest.
 3. **Speaker similarity** (`sim`, voice cloning only): [transformers/score_similarity.py](transformers/score_similarity.py) compares each generated clip with its reference prompt, using the [Seed TTS Eval](https://github.com/BytedanceSpeech/seed-tts-eval#metrics) speaker-verification model (WavLM-large + ECAPA-TDNN, mirrored [here](https://huggingface.co/bezzam/wavlm_large_finetune_seed_tts_eval)).
 4. **UTMOS** (`utmos`, `UTMOS_LANGS` only): [transformers/score_utmos.py](transformers/score_utmos.py) predicts a MOS for each wav with UTMOS22 strong.
 5. **KOMOS** (`komos`, optional, Korean only): [transformers/score_komos.py](transformers/score_komos.py) scores Korean audio with `komos==0.0.2` and a pinned checkpoint in an isolated environment.
@@ -179,7 +182,7 @@ Useful environment variables (see [scripts/tts_jobs_common.sh](scripts/tts_jobs_
 | `DATASET_NAMESPACE` | `hf-audio` | Namespace holding your private `seed_tts_eval` / `cv3_eval` copies |
 | `RESULTS_BUCKET` | `hf-audio/tts_leaderboard_h200` | Bucket the jobs write to |
 | `MAX_EVAL_SAMPLES` | `-1` (all) | Cap samples per split, e.g. `8` for a smoke test |
-| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw`) | Only run these of the backend's datasets (naming `ztts2_mini_itw` includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
+| `ONLY_DATASETS` | (all but the opt-in `ztts2_mini_itw`) | Only run these of the backend's datasets (naming `ztts2_mini_itw` includes it), by [registry](#datasets-and-languages) name (`seed_tts cv3 minimax neyshekar ztts2_mini_clean ztts2_mini_itw higgs_ml`) or repo name (`ztts2_eval_mini` = both ZTTS2 panels), e.g. `"minimax"` |
 | `ONLY_LANGS` | (all) | Only run the splits in these languages, e.g. `"en zh"` |
 | `DRY_RUN` | `false` | Print the (model, split) combos a run would submit, without submitting anything |
 | `STAGES` | `generate transcribe sim utmos` | Subset of stages, e.g. `"transcribe sim"` to re-score existing wavs. Add the optional `komos` stage to score Korean (`ko`) outputs |
@@ -187,6 +190,7 @@ Useful environment variables (see [scripts/tts_jobs_common.sh](scripts/tts_jobs_
 | `ASR_OVERWRITE` / `SIM_OVERWRITE` | `false` | Recompute `pred_text` / `sim` instead of resuming. SIM is always recomputed when `generate` runs; set `SIM_OVERWRITE=true` only to re-score existing audio with `STAGES="sim"` |
 | `ORG_NAME` | (none) | Run the jobs under an organization's namespace |
 | `ZTTS2_EVAL_MINI_PATH` | `Zyphra/ztts2_eval_mini` | ZTTS2-Eval Mini dataset repo (public) |
+| `HIGGS_ML_EVAL_PATH` | `hf-audio/higgs_multilingual_eval` | Higgs-Multilingual-Eval dataset repo (public) |
 
 Examples:
 ```bash
@@ -390,5 +394,15 @@ If you use the Open TTS Leaderboard, please cite it along with the benchmarks it
   author={Zyphra},
   year={2026},
   howpublished={\url{https://github.com/Zyphra/ZTTS2-Eval}},
+}
+
+@misc{higgs_multilingual_2026,
+  title     = {{Higgs-Multilingual}: An Open Benchmark for Zero-Shot Voice Cloning in 110 Languages},
+  author    = {Mackey, Jonah and Bai, Ke and Manku, Ruskin Raj and Zhao, Xiling and Zhou, Huapeng and
+               Yu, Hao and Adelani, David Ifeoluwa and Aubry, Murdock and Meng, Silin and Li, Mu and
+               Smola, Alex},
+  year      = {2026},
+  publisher = {Boson AI},
+  url       = {https://github.com/boson-ai/Higgs-Multilingual-Eval},
 }
 ```
