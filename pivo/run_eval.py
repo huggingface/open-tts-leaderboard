@@ -127,10 +127,21 @@ def main(args):
           f"threads={threads}, {sample_rate} Hz); TTS model size: {MODEL_PARAMS / 1e9:.4f}B parameters")
 
     def synth_one(text):
-        """Frontend + synthesis of one text, timed together. Return (audio, elapsed_s, frontend info)."""
+        """Frontend + synthesis of one text, timed together. Return (audio, elapsed_s, frontend info).
+
+        PiVo's frontend hard-rejects some inputs — notably slash dates/fractions, which
+        pivo.text.normalize() raises ValueError on ("write slash dates/fractions in words, or use
+        an ISO date"). The gradium-hard-sentences set includes a whole slash-date category, so a
+        single bad sentence must not abort the split. On any frontend/synthesis failure, emit
+        silence (scored as a miss) and record the error in the row's `frontend` info — the model
+        genuinely cannot render that sentence, which is the honest, fair result."""
         start = time.perf_counter()
-        cleaned, overrides, info = frontend(text)
-        audio = model.synthesize(cleaned, voice=args.voice, speed=args.speed, overrides=overrides)
+        try:
+            cleaned, overrides, info = frontend(text)
+            audio = model.synthesize(cleaned, voice=args.voice, speed=args.speed, overrides=overrides)
+        except Exception as e:
+            elapsed = time.perf_counter() - start
+            return np.zeros(1, dtype=np.float32), elapsed, {"frontend_error": f"{type(e).__name__}: {e}"}
         elapsed = time.perf_counter() - start
         if audio.size == 0:
             audio = np.zeros(1, dtype=np.float32)
