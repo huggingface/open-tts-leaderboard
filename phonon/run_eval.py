@@ -1,7 +1,9 @@
-"""Fixed-preset Phonon stage 1, using the released ptts 0.4.0 API.
+"""Fixed-preset Phonon stage 1, using a released ptts version's API.
 
 Follows paradee/run_eval.py's serial generation and common manifest conventions.
 Downloads a pinned public Q8 checkpoint, or accepts an existing local checkpoint.
+Each checkpoint speaks one language and is evaluated with one ptts release (MODELS): the first six
+with 0.4.0, as they were published; the languages added later need the text rules of a newer one.
 CPU completion timing is diagnostic, not official H200 RTFx.
 Voice cloning (`--voice_clone`) conditions each row on a precomputed voice file for its reference
 clip: the speaker encoder is not part of the released checkpoints. The files are pinned like the
@@ -38,19 +40,38 @@ from run_eval_utils import (
 )
 
 
-MODEL_REVISIONS = {
-    "gradium/phonon-31m-en": "92741c5b07d085ff840e26fea8ce43110b87852f",
-    "gradium/phonon-40m-en": "bc7e8ae7e543a7a3e4604753e42fbda76ddf0781",
-    "gradium/phonon-40m-fr": "d91086970206b88efd2c88ca971d0628b5968f0f",
-    "gradium/phonon-40m-de": "79cfc7b47fcfc0b666657b981eb366415023a862",
-    "gradium/phonon-40m-es": "e5e052b26e31abd5918ade71d3135e69d51a66f8",
-    "gradium/phonon-40m-pt": "4cbfd742a1555d60eb5399c6d296e9f2e07389e9",
+# Model: (language, the dataset split code it speaks; commit; ptts release it is evaluated with).
+MODELS = {
+    "gradium/phonon-31m-en": ("en", "92741c5b07d085ff840e26fea8ce43110b87852f", "0.4.0"),
+    "gradium/phonon-40m-en": ("en", "bc7e8ae7e543a7a3e4604753e42fbda76ddf0781", "0.4.0"),
+    "gradium/phonon-40m-fr": ("fr", "d91086970206b88efd2c88ca971d0628b5968f0f", "0.4.0"),
+    "gradium/phonon-40m-de": ("de", "79cfc7b47fcfc0b666657b981eb366415023a862", "0.4.0"),
+    "gradium/phonon-40m-es": ("es", "e5e052b26e31abd5918ade71d3135e69d51a66f8", "0.4.0"),
+    "gradium/phonon-40m-pt": ("pt", "4cbfd742a1555d60eb5399c6d296e9f2e07389e9", "0.4.0"),
+    "gradium/phonon-40m-ar": ("ar", "ca178996b704fe683460e475b7bdc4e409381382", "0.8.3"),
+    "gradium/phonon-40m-fi": ("fi", "a824fb0974ccd069372022d154ce69c21835717c", "0.8.3"),
+    "gradium/phonon-40m-hi": ("hi", "bca09534eb973fcacf087f67cab8e8400eba7451", "0.8.3"),
+    "gradium/phonon-40m-it": ("it", "8dee8696bdeb7e7df54792e656e9ae7c00ad1ea9", "0.8.3"),
+    "gradium/phonon-40m-ja": ("ja", "3836dd92b398740fa098b4f1339adb057fa64a4a", "0.8.3"),
+    "gradium/phonon-40m-ko": ("ko", "465cbb073b089036a411a2b4884be569ef59cc3d", "0.8.3"),
+    "gradium/phonon-40m-nl": ("nl", "327dae12de9b8e6669f9a78ef0df08f13dc55b1d", "0.8.3"),
+    "gradium/phonon-40m-no": ("nb", "af20d77ddb926d808a064c09ad560b8dd493f4e5", "0.8.3"),
+    "gradium/phonon-40m-pl": ("pl", "e8c97ceb00e15e1273849ed1e2114c0950409baf", "0.8.3"),
+    "gradium/phonon-40m-sv": ("sv", "0aa0272c5c36c98f82abe4c7019a76b5cd9296bd", "0.8.3"),
 }
+# An unlisted checkpoint (with --model_revision or --checkpoint_path) runs on 0.4.0 in its languages.
+UNLISTED_LANGUAGES = ("en", "fr", "de", "es", "pt")
+UNLISTED_RUNTIME = "0.4.0"
+
+
+def model_language_and_runtime(model_id):
+    language, _, runtime = MODELS.get(model_id, (None, None, UNLISTED_RUNTIME))
+    return language, runtime
 
 # Voice cloning: voices/<SHA-256 of a reference clip>.safetensors holds that clip's speaker latents,
 # and index.json maps "<dataset>/<config>/<split>" to {row id: SHA-256}.
 CLONE_VOICES_REPO = "gradium/phonon-leaderboard-clone-voices"
-CLONE_VOICES_REVISION = "0cae39a9a17ee56c8171de5496318c8824c70569"
+CLONE_VOICES_REVISION = "1c87c3a9123ced1bc27c292c7d051fcc31fe5e34"
 
 
 def file_hash(path):
@@ -169,15 +190,16 @@ def gguf_tensor_elements(path):
 
 
 def load_tts(args, checkpoint, distribution, sample_rate, *, verify_native=False):
+    runtime = model_language_and_runtime(args.model_id)[1]
     check_cpu_isa()
     elements, tensors = gguf_tensor_elements(checkpoint / "model.q8.gguf")
     print(f"TTS model size: {elements / 1e6:.2f}M parameters and buffers "
           f"({elements:,} elements in {tensors:,} GGUF tensors)")
     import ptts
 
-    if (getattr(ptts, "__version__", None) != "0.4.0"
+    if (getattr(ptts, "__version__", None) != runtime
             or Path(ptts.__file__).resolve() != Path(distribution.locate_file("ptts/__init__.py")).resolve()):
-        raise ValueError("Imported ptts differs from the recorded 0.4.0 runtime.")
+        raise ValueError(f"Imported ptts differs from the recorded {runtime} runtime.")
     if verify_native:
         native = sys.modules.get("ptts._ptts")
         native_paths = {
@@ -411,8 +433,11 @@ def load_clone_voices(args):
 def main(args):
     if args.voice_clone and (args.ttfa_probe or args.voice != "default"):
         raise ValueError("Voice cloning replaces the preset voice and has no TTFA path.")
-    if args.device != "cpu" or args.split not in ("en", "fr", "de", "es", "pt"):
-        raise ValueError("This q8_0 path supports English, French, German, Spanish and Portuguese on CPU only.")
+    language, runtime = model_language_and_runtime(args.model_id)
+    if args.device != "cpu":
+        raise ValueError("This q8_0 path runs on CPU only.")
+    if args.split not in ((language,) if language else UNLISTED_LANGUAGES):
+        raise ValueError(f"{args.model_id} does not speak the {args.split} split's language.")
     if args.ttfa_probe and args.split != "en":
         raise ValueError("TTFA measures the English split only; A100/CUDA TTFA is unavailable.")
     if getattr(args, "ttfa_mode", "blocking") not in ("blocking", "streaming"):
@@ -443,7 +468,7 @@ def main(args):
     if not args.checkpoint_path:
         from huggingface_hub import snapshot_download
 
-        revision = getattr(args, "model_revision", None) or MODEL_REVISIONS.get(args.model_id)
+        revision = getattr(args, "model_revision", None) or MODELS.get(args.model_id, (None, None))[1]
         if not revision or not re.fullmatch(r"[0-9a-f]{40}", revision):
             raise ValueError("Supply an immutable model revision for an unlisted checkpoint.")
         args.checkpoint_path = snapshot_download(
@@ -475,8 +500,8 @@ def main(args):
         if not valid:
             raise ValueError("Conditions must match the checkpoint's declared values.")
     distribution = importlib.metadata.distribution("ptts")
-    if distribution.version != "0.4.0":
-        raise ValueError("Install the compatible ptts 0.4.0 runtime separately.")
+    if distribution.version != runtime:
+        raise ValueError(f"Install the compatible ptts {runtime} runtime separately.")
     runtime_hashes = {
         str(name): file_hash(distribution.locate_file(name))
         for name in distribution.files or ()
