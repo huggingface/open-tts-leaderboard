@@ -6,7 +6,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common
 
 TTS_SPACE="${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}"
 # The Space whose image holds each ptts release the models are evaluated with.
-PHONON_083_SPACE="${PHONON_083_SPACE:-Steveeeeeeen/evals-phonon-083}"
+PHONON_083_SPACE="${PHONON_083_SPACE:-bezzam/evals-phonon}"
 runtime_space() { case "$1" in 0.4.0) echo "$TTS_SPACE" ;; 0.8.3) echo "$PHONON_083_SPACE" ;; esac; }
 RUN_EVAL_INJECT="$(inject_run_eval)"
 DEFAULT_STAGES="generate transcribe sim utmos"   # sim runs only when cloning
@@ -21,8 +21,8 @@ PHONON_THREADS="${PHONON_THREADS:-1}"
 PHONON_MODELS=(
     "gradium/phonon-31m-en en 0.4.0"
     "gradium/phonon-40m-en en 0.4.0"
-    "gradium/phonon-40m-fr fr 0.4.0"
-    "gradium/phonon-40m-de de 0.4.0"
+    "gradium/phonon-40m-fr fr 0.8.3"
+    "gradium/phonon-40m-de de 0.8.3"
     "gradium/phonon-40m-es es 0.4.0"
     "gradium/phonon-40m-pt pt 0.4.0"
     "gradium/phonon-40m-ar ar 0.8.3"
