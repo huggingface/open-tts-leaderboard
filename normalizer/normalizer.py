@@ -769,6 +769,27 @@ def expand_ranges(s: str) -> str:
     return _RANGE.sub(repl, s)
 
 
+# An e-mail address, a web address or a file name is read with its symbols: "support@example.com" is "support at example
+# dot com", "nginx.conf" "nginx dot conf". Before, "@" and "." were stripped, so the reading that voices them did not
+# match. A token is an address when it has "@" or "/", starts with "www." or ends in a domain or file extension.
+_ADDRESS_ENDINGS = ("com", "org", "net", "io", "sh", "ly", "uk", "png", "jpg", "jpeg", "gif", "pdf", "xlsx", "csv",
+                    "log", "conf", "pptx", "docx", "zip", "exe", "json", "txt", "html")
+_ADDRESS_END = re.compile(r"\.(?:" + "|".join(_ADDRESS_ENDINGS) + r")$", re.IGNORECASE)
+
+
+def expand_addresses(s: str) -> str:
+    def token(m):
+        word, tail = re.match(r"(.*?)([.,;:!?)\]\"']*)$", m.group(0)).groups()
+        if not re.search(r"[A-Za-z0-9]\.[A-Za-z]", word) and "@" not in word:
+            return m.group(0)
+        if not ("@" in word or "/" in word or word.lower().startswith("www.") or _ADDRESS_END.search(word)):
+            return m.group(0)
+        word = re.sub(r"(?<=\w)@(?=\w)", " at ", word)
+        word = re.sub(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])", " dot ", word)
+        return word + tail
+    return re.sub(r"\S+", token, s)
+
+
 # "six o'clock" is normalized "60 clock" ("o" is read as a zero), which matches neither "6:00" ("600") nor "6".
 # Folded to the form of the clock time.
 _OCLOCK = re.compile(r"\b(\d{1,2})0 clock\b")
@@ -848,6 +869,7 @@ class EnglishTextNormalizer:
         s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
         s = expand_ranges(s)  # "8-10 hours" -> "8 to 10 hours"
+        s = expand_addresses(s)  # "support@example.com" -> "support at example dot com"
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
 

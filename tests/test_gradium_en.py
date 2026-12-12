@@ -1,9 +1,9 @@
-"""English readings of the Gradium hard sentences: units, abbreviations, ranges, "#"/"No.", fractions,
-"o'clock" and comparison signs (normalizer.spoken_forms, normalizer.normalizer).
+"""English readings of the Gradium hard sentences: units, abbreviations, ranges, "#"/"No.", fractions, "o'clock",
+comparison signs and addresses (normalizer.spoken_forms, normalizer.normalizer).
 
 Each correct reading of a reference (as Qwen3-ASR writes it) normalizes to the same string as the reference; a
-reading that drops or misreads the item (letters spelled out, a range read without "to") still differs. References are sentences of
-hf-audio/gradium-hard-sentences-202610 (English split).
+reading that drops or misreads the item (letters spelled out, a range read without "to", a file name read without
+"dot") still differs. References are sentences of hf-audio/gradium-hard-sentences-202610 (English split).
 
 Run from the repository root: python -m unittest discover tests
 """
@@ -131,6 +131,18 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("The result must be < 100.", "The result must be less than 100.")
         self.assertDiffer("Enter a value ≥ 18.", "Enter a value greater than 18.")
 
+    def test_addresses(self):
+        self.assertSame("Send it to support@example.com.", "Send it to support at example dot com.",
+                        "Send it to support@example.com.")
+        self.assertSame("Write to hello@gradium.sh for access.", "Write to hello at gradium dot sh for access.")
+        self.assertSame("The config file is nginx.conf.", "The config file is nginx dot conf.", "The config file is nginx.conf.")
+        self.assertSame("Visit www.example.org/help to reset it.", "Visit www dot example dot org help to reset it.")
+        self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.")
+        self.assertDiffer("Send it to support@example.com.", "Send it to support example com.")
+        self.assertDiffer("Open settings.json and change the port.", "Open settings JSON and change the port.")
+        # not addresses: an abbreviation, a decimal, a sentence end
+        self.assertEqual(norm("Pay by card, i.e. no cheques."), "pay by card i e no checks")
+        self.assertEqual(norm("It is 3.5 times faster."), "it is 3.5 times faster")
 
 
 if __name__ == "__main__":
