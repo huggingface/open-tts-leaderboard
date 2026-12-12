@@ -158,6 +158,7 @@ def main(args):
     command = server_command(args, bundle, threads)
     # Avoid accepting /health from an existing server while ours loads the model.
     with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", args.port))
     with subprocess.Popen(command) as server, requests.Session() as session:
         try:
