@@ -728,6 +728,33 @@ _PENCE = re.compile(r"£(\d+)\s+and\s+(\d+)\s+pence")
 _GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
 
 
+# Fractions are read as fractions ("1/4" -> "one quarter", "1½" -> "one and a half"). Without this "1/4" became
+# "one 4" and "1½" "11 2", which no reading matches. A single-digit numerator below a denominator of 2, 3 or 4 with
+# nothing numeric on either side: dates in the references are written with two-digit groups ("09/10", "23/09").
+_FRACTION_WORDS = {(1, 2): "one half", (1, 3): "one third", (2, 3): "two thirds", (1, 4): "one quarter",
+                   (3, 4): "three quarters"}
+_FRACTION = re.compile(r"(?<![\d/.,:-])([1-3])/([2-4])(?![\d/.,:]|-\d)")
+_VULGAR = {"½": ("one half", ".5"), "¼": ("one quarter", ".25"), "¾": ("three quarters", ".75")}
+_VULGAR_RE = re.compile(r"(\d*)\s?([½¼¾])")
+
+
+def expand_fractions(s: str) -> str:
+    """Raw text: "1/4" -> "one quarter", "¾" -> "three quarters", "1½" -> "1.5" (read "one and a half", which the
+    number normalizer writes as 1.5)."""
+    s = _FRACTION.sub(lambda m: f" {_FRACTION_WORDS[(int(m.group(1)), int(m.group(2)))]} "
+                      if int(m.group(1)) < int(m.group(2)) else m.group(0), s)
+
+    def vulgar(m):
+        words, decimal = _VULGAR[m.group(2)]
+        return f"{m.group(1)}{decimal}" if m.group(1) else f" {words} "
+    return _VULGAR_RE.sub(vulgar, s)
+
+
+# "six o'clock" is normalized "60 clock" ("o" is read as a zero), which matches neither "6:00" ("600") nor "6".
+# Folded to the form of the clock time.
+_OCLOCK = re.compile(r"\b(\d{1,2})0 clock\b")
+
+
 class EnglishTextNormalizer:
     def __init__(self, english_spelling_mapping=english_spelling_normalizer):
         self.ignore_patterns = r"\b(hmm|mm|mhm|mmm|uh|um|ah|aha|ahh|ahm|eh|ehehe|em|hm|huh|hum|mhum|uhm|umm|uhuh)\b"
@@ -797,6 +824,7 @@ class EnglishTextNormalizer:
         s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
         s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
         s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
+        s = expand_fractions(s)  # "1/4" -> "one quarter", "1½" -> "1.5", before dates claim the slash
         s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
         s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
@@ -827,6 +855,7 @@ class EnglishTextNormalizer:
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
         s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
+        s = _OCLOCK.sub(r"\g<1>00", s)  # "six o'clock" ("60 clock") -> "600", as "6:00"
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)

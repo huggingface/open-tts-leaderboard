@@ -1,0 +1,122 @@
+"""English readings of the Gradium hard sentences: units, abbreviations, "#"/"No.", fractions, "o'clock" and
+comparison signs (normalizer.spoken_forms, normalizer.normalizer).
+
+Each correct reading of a reference (as Qwen3-ASR writes it) normalizes to the same string as the reference; a
+reading that drops or misreads the item (letters spelled out) still differs. References are sentences of
+hf-audio/gradium-hard-sentences-202610 (English split).
+
+Run from the repository root: python -m unittest discover tests
+"""
+
+import unittest
+
+from normalizer.data_utils import normalizer
+
+
+def norm(text):
+    # As score_results compares them: normalized, with hyphens folded to spaces.
+    return " ".join(normalizer(text).replace("-", " ").split())
+
+
+class GradiumEnglishTest(unittest.TestCase):
+    def assertSame(self, reference, *readings):
+        expected = norm(reference)
+        for reading in readings:
+            with self.subTest(reference=reference, reading=reading):
+                self.assertEqual(norm(reading), expected)
+
+    def assertDiffer(self, reference, *readings):
+        expected = norm(reference)
+        for reading in readings:
+            with self.subTest(reference=reference, reading=reading):
+                self.assertNotEqual(norm(reading), expected)
+
+    def test_units(self):
+        self.assertSame("The room is 3.5 m by 4.2 m.", "The room is 3.5 meters by 4.2 meters.",
+                        "The room is three point five metres by four point two metres.")
+        self.assertSame("The max. load is 500 kg.", "The max load is 500 kilograms.", "The maximum load is 500 kg.")
+        self.assertSame("The laptop weighs 1.3 kg.", "The laptop weighs 1.3 kilograms.")
+        self.assertSame("The battery is 5,000 mAh.", "The battery is 5000 milliamp hours.",
+                        "The battery is five thousand milliampere hours.")
+        self.assertSame("The garden is 120 m².", "The garden is 120 square meters.")
+        self.assertSame("The sofa is 220 cm wide.", "The sofa is 220 centimeters wide.")
+        self.assertSame("The dose is 500 mg twice a day.", "The dose is 500 milligrams twice a day.")
+        self.assertSame("Add 250 ml of milk.", "Add 250 milliliters of milk.")
+        self.assertSame("The bottle holds 1.5 L.", "The bottle holds 1.5 liters.", "The bottle holds one point five litres.")
+        self.assertSame("It uses 9.5 kWh per day.", "It uses 9.5 kilowatt hours per day.")
+        self.assertSame("The download is 1.2 GB.", "The download is 1.2 gigabytes.")
+        self.assertSame("Use 2 tsp of salt.", "Use two teaspoons of salt.")
+        self.assertSame("It is 30 min. by bus.", "It is thirty minutes by bus.")
+        self.assertSame("Add 1 kg of rice.", "Add one kilogram of rice.")  # singular folds to the plural
+        # the unit read as letters, or left out, is still an error
+        self.assertDiffer("The baby weighed 3.4 kg at birth.", "The baby weighed 3.4 K G at birth.",
+                          "The baby weighed 3.4 at birth.")
+        self.assertDiffer("He is 1.82 m tall.", "He is 1.82 tall.")
+        # "50m" (often minutes) is left alone; only "m" after a space is metres
+        self.assertEqual(norm("the job took 50m"), "the job took 50 m")
+
+    def test_abbreviations(self):
+        self.assertSame("The office is on Main St.", "The office is on Main Street.")
+        self.assertSame("The St. James branch is closed.", "The Saint James branch is closed.")
+        self.assertSame("Turn left onto 5th Ave.", "Turn left onto fifth avenue.")
+        self.assertSame("The parcel is at 12 Oak Rd.", "The parcel is at twelve Oak Road.")
+        self.assertSame("The store is on Park Blvd.", "The store is on Park Boulevard.")
+        self.assertSame("Our address is 8 Church Ln.", "Our address is eight Church Lane.")
+        self.assertSame("Mt. Everest is 8,849 m high.", "Mount Everest is 8,849 meters high.")
+        self.assertSame("Contact Sgt. Harris at the station.", "Contact Sergeant Harris at the station.")
+        self.assertSame("Vol. 2 ships next week.", "Volume two ships next week.")
+        self.assertSame("Send it to the HR dept.", "Send it to the HR department.")
+        self.assertSame("The meeting is on the 3rd fl.", "The meeting is on the third floor.")
+        self.assertSame("Est. arrival is 14:30.", "Estimated arrival is fourteen thirty.")
+        self.assertSame("Please see fig. 3 on page 12.", "Please see figure 3 on page 12.")
+        self.assertSame("Ms. Lopez is on leave until Fri.", "Ms. Lopez is on leave until Friday.")
+        self.assertSame("Delivery Mon.-Fri., 8am to 6pm.", "Delivery Monday to Friday, 8 a.m. to 6 p.m.")
+        self.assertSame("Bring your ID, passport, etc.", "Bring your ID, passport, et cetera.")
+        # said either way
+        self.assertSame("It takes approx. 20 minutes.", "It takes approximately 20 minutes.", "It takes approx 20 minutes.")
+        self.assertSame("The max. load is 500 kg.", "The max load is 500 kg.")
+        self.assertSame("The ref. no. is 4471.", "The reference number is 4471.", "The ref number is 4471.")
+        # read as letters or literally
+        self.assertDiffer("The meeting is on the 3rd fl.", "The meeting is on the third FL.")
+        self.assertDiffer("Delivery Mon.-Fri., 8am to 6pm.", "Delivery Mon, Fri, 8 a.m. to 6 p.m.")
+        self.assertDiffer("The ref. no. is 4471.", "The ref no is 4471.")
+
+    def test_number_sign(self):
+        # "#" and "No." before a number: read "number" or left silent, both match
+        self.assertSame("Ticket #4471 is now closed.", "Ticket number 4471 is now closed.", "Ticket 4471 is now closed.")
+        self.assertSame("Dock no. 5 is for pickups.", "Dock number five is for pickups.", "Dock five is for pickups.")
+        self.assertSame("We are the #1 choice in town.", "We are the number one choice in town.")
+        self.assertSame("Gate #B7 for the flight.", "Gate number B7 for the flight.")
+        # "no" said as the word is not "number"
+        self.assertDiffer("Room no. 7 is on the left.", "Room no. Seven is on the left.")
+        self.assertEqual(norm("the number of guests"), "the number of guests")
+
+    def test_fractions(self):
+        self.assertSame("Only 1/4 of the seats are left.", "Only one quarter of the seats are left.")
+        self.assertSame("About 1/3 of the budget is spent.", "About one third of the budget is spent.")
+        self.assertSame("Use ¾ of the bottle.", "Use three quarters of the bottle.", "Use three-quarters of the bottle.")
+        self.assertSame("Fill the tank 3/4 full.", "Fill the tank three quarters full.", "Fill the tank three-quarter full.")
+        self.assertSame("Add 1½ cups of flour.", "Add one and a half cups of flour.", "Add 1.5 cups of flour.")
+        self.assertDiffer("Only 1/4 of the seats are left.", "Only one four of the seats are left.",
+                          "Only one slash four of the seats are left.")
+        # two-digit groups are dates, not fractions
+        for date in ("The meeting moved to 23/09.", "Your card expires 08/27.", "Issued on 09/10."):
+            self.assertNotRegex(norm(date), r"half|third|quarter")
+
+    def test_oclock(self):
+        self.assertSame("The alarm is set for 06:00.", "The alarm is set for six o'clock.")
+        self.assertSame("Dr. Patel will see you at 10:00.", "Doctor Patel will see you at ten o'clock.")
+        self.assertSame("Your table is reserved for 20:00.", "Your table is reserved for twenty hundred.")
+        self.assertDiffer("The alarm is set for 06:00.", "The alarm is set for seven o'clock.")
+
+    def test_comparison_signs(self):
+        # dropped by the reference, so voicing it or not both match (as before for the silent reading)
+        self.assertSame("Values > 50 trigger an alert.", "Values greater than 50 trigger an alert.",
+                        "Values fifty trigger an alert.")
+        self.assertSame("The result must be < 100.", "The result must be less than 100.")
+        self.assertDiffer("Enter a value ≥ 18.", "Enter a value greater than 18.")
+
+
+
+if __name__ == "__main__":
+    unittest.main()
