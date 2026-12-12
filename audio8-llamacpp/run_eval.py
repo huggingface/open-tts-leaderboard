@@ -30,7 +30,7 @@ POLICY = "cached_incremental_v1"
 def events(response):
     """Edge0 sends one event line and one JSON data line per SSE message."""
     kind = None
-    for line in response.iter_lines():
+    for line in response.iter_lines(chunk_size=None):
         if line.startswith(b"event:"):
             kind = line[6:].strip()
         elif line.startswith(b"data:"):
@@ -59,6 +59,9 @@ def read_stream(response):
     for kind, data in stream:
         if kind == b"done":
             check_completion(data, samples, chunks)
+            # Drain the HTTP response before reusing the single-generation server.
+            if next(stream, None) is not None:
+                raise ValueError("Unexpected event after Audio8 completion")
             return samples / SAMPLE_RATE, first, chunks
         if kind != b"audio" or data["offset_samples"] != samples:
             raise ValueError("Unexpected event or discontinuous Audio8 stream")
@@ -92,12 +95,12 @@ def wait_ready(server, url):
     raise TimeoutError("Audio8 server did not become ready")
 
 
-def probe(args, texts, threads, url):
+def probe(args, texts, threads, url, session):
     chunks = []
 
     def generate(text):
         body = {"model": "audio8", "input": text, "seed": args.seed, "chunk_frames": CHUNK_FRAMES}
-        with requests.post(url + "/audio8/stream", json=body, stream=True, timeout=600) as response:
+        with session.post(url + "/audio8/stream", json=body, stream=True, timeout=600) as response:
             response.raise_for_status()
             duration, first, count = read_stream(response)
         chunks.append(count)
@@ -142,11 +145,11 @@ def main(args):
     cpu = args.device == "cpu"
     threads = min(16, int(os.environ.get("OMP_NUM_THREADS", 4))) if cpu else 4
     command = server_command(args, bundle, threads)
-    with subprocess.Popen(command) as server:
+    with subprocess.Popen(command) as server, requests.Session() as session:
         try:
             url = f"http://127.0.0.1:{args.port}"
             wait_ready(server, url)
-            probe(args, texts, threads, url)
+            probe(args, texts, threads, url, session)
         finally:
             server.terminate()
 

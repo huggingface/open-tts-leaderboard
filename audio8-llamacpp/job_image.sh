@@ -15,7 +15,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     ca-certificates git build-essential cmake ninja-build python3-venv
 python3 -m venv /opt/air
 export PATH=/opt/air/bin:/app/build/bin:\$PATH
-pip install -q --no-cache-dir datasets==3.6.0 huggingface_hub==0.36.0 requests==2.32.5
+pip install -q --no-cache-dir datasets==3.6.0 huggingface_hub==0.36.0 requests==2.32.5 numpy==2.5.5 pyarrow==26.0.1
 cd /app
 git init -q edge
 git -C edge fetch --depth 1 https://github.com/Edge0-AI/Audio8_TTS.git 0f8c4fade0cb14e38fbf737d0488553f16a0d658

@@ -524,6 +524,11 @@ for target in "${TTFA_TARGETS[@]}"; do
         [ -z "${engine}" ] && _sel+=(-e "${backend}")
         printf '%s\n' "${SELECT[@]}" | grep -qxF "${_sel[@]}" || continue
     fi
+    if [[ "$backend" == audio8-llamacpp && "$VOICE_CLONE:$TTFA_DEVICE" != false:cpu && "$VOICE_CLONE:$TTFA_DEVICE" != false:cuda:0 ]]; then
+        echo "Skipping ${label}: requires the default voice and cpu or cuda:0." >&2
+        [[ ${#SELECT[@]} -eq 0 ]] || exit 1
+        continue
+    fi
     if [ ! -f "${REPO_ROOT}/${backend}/run_eval.py" ]; then
         echo "ERROR: target '${label}' names backend dir '${backend}', but" >&2
         echo "       ${REPO_ROOT}/${backend}/run_eval.py does not exist." >&2
