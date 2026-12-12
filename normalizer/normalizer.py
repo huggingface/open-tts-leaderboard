@@ -750,6 +750,25 @@ def expand_fractions(s: str) -> str:
     return _VULGAR_RE.sub(vulgar, s)
 
 
+# A numeric range "8-10", "20-25", "80-100 km/h", "14:00-16:00" is read "eight to ten". The hyphen was folded to a space
+# (or the digits joined), so the reading counted an insertion of "to". Only an increasing pair (or opening hours,
+# "open 9-5") is a range: a score ("3-2") or a code ("#2026-77") is left alone; phone numbers and dates were already
+# read out before this.
+_RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)")
+
+
+_OPEN = re.compile(r"\bopen\s*$", re.IGNORECASE)  # opening hours "open 9-5" (a decreasing pair, read "nine to five")
+
+
+def expand_ranges(s: str) -> str:
+    def repl(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        if b > a or _OPEN.search(s[:m.start()]):
+            return f"{m.group(1)} to {m.group(2)}"
+        return m.group(0)
+    return _RANGE.sub(repl, s)
+
+
 # "six o'clock" is normalized "60 clock" ("o" is read as a zero), which matches neither "6:00" ("600") nor "6".
 # Folded to the form of the clock time.
 _OCLOCK = re.compile(r"\b(\d{1,2})0 clock\b")
@@ -828,6 +847,7 @@ class EnglishTextNormalizer:
         s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
         s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
+        s = expand_ranges(s)  # "8-10 hours" -> "8 to 10 hours"
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
 

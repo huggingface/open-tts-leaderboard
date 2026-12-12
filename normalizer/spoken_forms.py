@@ -246,7 +246,8 @@ def fold_spoken_forms(text: str, lang: str) -> str:
             if re.match(r"^\+\d", w) and not (i and _is_number(words[i - 1], lang)):
                 words[i] = w[1:]
         text = " ".join(words)
-        # "three quarter(s)" one form.
+        # A range read "three through seven" is "three to seven" (see expand_ranges); "three quarter(s)" one form.
+        text = re.sub(r"(?<=\d) through (?=\d)", " to ", text)
         text = re.sub(r"(?<=\d) quarters\b", " quarter", text)
         # "<" and ">" are stripped too ("Values > 50" is "values 50"); a reading that voices the sign ("values greater
         # than fifty") is folded to the same form, like the "+" sign above. "or equal to" keeps "≥"/"≤" apart.

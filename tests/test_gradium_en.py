@@ -1,8 +1,8 @@
-"""English readings of the Gradium hard sentences: units, abbreviations, "#"/"No.", fractions, "o'clock" and
-comparison signs (normalizer.spoken_forms, normalizer.normalizer).
+"""English readings of the Gradium hard sentences: units, abbreviations, ranges, "#"/"No.", fractions,
+"o'clock" and comparison signs (normalizer.spoken_forms, normalizer.normalizer).
 
 Each correct reading of a reference (as Qwen3-ASR writes it) normalizes to the same string as the reference; a
-reading that drops or misreads the item (letters spelled out) still differs. References are sentences of
+reading that drops or misreads the item (letters spelled out, a range read without "to") still differs. References are sentences of
 hf-audio/gradium-hard-sentences-202610 (English split).
 
 Run from the repository root: python -m unittest discover tests
@@ -90,6 +90,21 @@ class GradiumEnglishTest(unittest.TestCase):
         # "no" said as the word is not "number"
         self.assertDiffer("Room no. 7 is on the left.", "Room no. Seven is on the left.")
         self.assertEqual(norm("the number of guests"), "the number of guests")
+
+    def test_ranges(self):
+        self.assertSame("Yes, 3-5 days.", "Yes, 3 to 5 days.", "Yes, three to five days.")
+        self.assertSame("The battery lasts 8-10 hours.", "The battery lasts eight to ten hours.")
+        self.assertSame("Read chapters 3-7 before the next class.", "Read chapters three through seven before the next class.")
+        self.assertSame("The budget is 5-6 million.", "The budget is five to six million.")
+        self.assertSame("The speed limit is 80-100 km/h on that road.",
+                        "The speed limit is 80 to 100 kilometers per hour on that road.")
+        self.assertSame("We are open 9-5, Monday to Friday.", "We are open 9 to 5, Monday to Friday.")
+        self.assertSame("Expect a wait of 10-15 minutes.", "Expect a wait of 10-15 minutes.")  # as written, both sides
+        # the range read as two numbers, or with "dash"
+        self.assertDiffer("Yes, 3-5 days.", "Yes, three five days.", "Yes, three dash five days.")
+        # not ranges: a score, a code
+        self.assertNotIn(" to ", norm("The team scored 3-2 after extra time."))
+        self.assertSame("Case #2026-77 has been escalated.", "Case 2026-77 has been escalated.")
 
     def test_fractions(self):
         self.assertSame("Only 1/4 of the seats are left.", "Only one quarter of the seats are left.")
