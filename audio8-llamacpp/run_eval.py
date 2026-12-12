@@ -10,6 +10,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import time
 
@@ -95,14 +96,24 @@ def wait_ready(server, url):
     raise TimeoutError("Audio8 server did not become ready")
 
 
+def synthesize(session, url, body):
+    # The previous HTTP connection can close just before Edge0 releases its slot.
+    # A 429 rejects the request before generation. Count the wait in TTFA.
+    for attempt in range(2):
+        with session.post(url + "/audio8/stream", json=body, stream=True, timeout=600) as response:
+            if response.status_code == 429 and attempt == 0:
+                time.sleep(0.01)
+                continue
+            response.raise_for_status()
+            return read_stream(response)
+
+
 def probe(args, texts, threads, url, session):
     chunks = []
 
     def generate(text):
         body = {"model": "audio8", "input": text, "seed": args.seed, "chunk_frames": CHUNK_FRAMES}
-        with session.post(url + "/audio8/stream", json=body, stream=True, timeout=600) as response:
-            response.raise_for_status()
-            duration, first, count = read_stream(response)
+        duration, first, count = synthesize(session, url, body)
         chunks.append(count)
         return duration, first
 
@@ -145,6 +156,9 @@ def main(args):
     cpu = args.device == "cpu"
     threads = min(16, int(os.environ.get("OMP_NUM_THREADS", 4))) if cpu else 4
     command = server_command(args, bundle, threads)
+    # Avoid accepting /health from an existing server while ours loads the model.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", args.port))
     with subprocess.Popen(command) as server, requests.Session() as session:
         try:
             url = f"http://127.0.0.1:{args.port}"
