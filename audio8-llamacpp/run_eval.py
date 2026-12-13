@@ -2,7 +2,7 @@
 
 The batch evaluation in audio8/ uses Transformers. This engine streams mono F32LE
 over loopback HTTP, with a different event format from audio.cpp's Preview model.
-See https://github.com/Edge0-AI/Audio8_TTS/blob/main/guides/llama-cpp.md
+See https://github.com/Edge0-AI/Audio8_TTS/blob/0f8c4fade0cb14e38fbf737d0488553f16a0d658/guides/llama-cpp.md
 """
 
 import argparse
@@ -22,6 +22,7 @@ from run_eval_utils import add_common_args, load_tts_dataset
 from ttfa_probe import run_probe, sample_indices
 
 MODEL_ID = "Edge0/Audio8-TTS-Realistic-Air"
+# The TTFA launcher injects the probe without the quality jobs' Hub pinning hook.
 REVISION = "6bf7a980759d8022a66922ee975dab99229a2dd9"
 SAMPLE_RATE = 44100
 CHUNK_FRAMES = 12

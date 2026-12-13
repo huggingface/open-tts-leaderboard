@@ -1,7 +1,13 @@
 # Only the Air TTFA target uses this build. Stock llama-server lacks /audio8/stream.
 # https://github.com/Edge0-AI/Audio8_TTS/blob/0f8c4fade0cb14e38fbf737d0488553f16a0d658/guides/llama-cpp.md
-GEN_IMAGE=ubuntu:24.04
-[[ "$TTFA_DEVICE" == cpu ]] || GEN_IMAGE=nvidia/cuda:12.8.1-devel-ubuntu24.04
+if [[ "$TTFA_DEVICE" == cpu ]]; then
+    GEN_IMAGE=ubuntu:24.04
+    # Full generation checks EOS and measures batch-1 RTFx on every row. This can
+    # exceed the launcher's 8h default on cpu-upgrade. Keep explicit limits.
+    TTFA_TIMEOUT="${TTFA_TIMEOUT:-24h}"
+else
+    GEN_IMAGE=nvidia/cuda:12.8.1-devel-ubuntu24.04
+fi
 
 gen_setup() {
     local cuda=""
