@@ -2,9 +2,9 @@
 # https://github.com/Edge0-AI/Audio8_TTS/blob/0f8c4fade0cb14e38fbf737d0488553f16a0d658/guides/llama-cpp.md
 if [[ "$TTFA_DEVICE" == cpu ]]; then
     GEN_IMAGE=ubuntu:24.04
-    # Two full-quota (8-thread) probes stalled on cpu-upgrade. Use the same
-    # four server threads as the CUDA probe unless explicitly overridden.
-    TTFA_CPU_THREADS="${TTFA_CPU_THREADS:-4}"
+    # On busy cpu-upgrade hosts, four or eight OpenMP threads spent much of
+    # the probe waiting to run. Two completed both controls with less contention.
+    TTFA_CPU_THREADS="${TTFA_CPU_THREADS:-2}"
     # Full generation checks EOS and measures batch-1 RTFx on every row. This can
     # exceed the launcher's 8h default on cpu-upgrade. Keep explicit limits.
     TTFA_TIMEOUT="${TTFA_TIMEOUT:-24h}"
