@@ -68,16 +68,18 @@ ABBREVIATIONS = {
     # Abbreviations that are not said as written. ("max.", "approx." and "ref." are also said as written, so they
     # keep their written form and the full word is folded to it, see VARIANTS.)
     # "St." after a street name and before no other name is "street" ("Main St."); before a name it stays "saint"
-    # ("St. James"). "No." before a number is "number" (and "number" before a number is then dropped like "#",
+    # ("St. James"). "Wed.", "Sat." and "Sun." are also words ("the Sun."), so they are days only before a date, a time
+    # or a range. "No." before a number is "number" (and "number" before a number is then dropped like "#",
     # see fold_spoken_forms). "Mon.-Fri." is a day range.
     "en": [(r"(?i:dept)\.", "department"),
            (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
-           (r"Sgt\.", "sergeant"), (r"Mt\.(?=\s+[A-Z])", "mount"), (r"fl\.", "floor"),
+           (r"Sgt\.", "sergeant"), (r"Mt\.(?=\s+[A-Z])", "mount"), (r"fl\.(?!\s*oz)", "floor"),
            (r"St\.(?=\s*$|\s+[a-z]|[,;:!?])", "street"), (r"Ave\.", "avenue"), (r"Rd\.", "road"),
            (r"Blvd\.", "boulevard"), (r"Ln\.", "lane"),
            (r"Mon\.?\s?[-–]\s?Fri\.?", "monday to friday"), (r"Mon\.", "monday"), (r"Tue\.", "tuesday"),
-           (r"Wed\.", "wednesday"), (r"Thu\.", "thursday"), (r"Fri\.", "friday"), (r"Sat\.", "saturday"),
-           (r"Sun\.", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"(?i:no)\.(?=\s*\d)", "number"),
+           (r"Wed\.(?=\s*[-–,]|\s+\d)", "wednesday"), (r"Thu\.", "thursday"), (r"Fri\.", "friday"), (r"Sat\.(?=\s*[-–,]|\s+\d)", "saturday"),
+           (r"Sun\.(?=\s*[-–,]|\s+\d)", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )"
+            r"(?<![.!?] )(?<!^)\b(?i:no)\.(?=\s*\d)", "number"),
            (r"etc\.", "et cetera")],
     "de": [(r"z\.\s*B\.", "zum beispiel"), (r"bzw\.", "beziehungsweise"), (r"etc\.", "et cetera"),
            (r"Dr\.", "doktor"), (r"St\.?(?=\s+[A-Z])", "sankt"),
@@ -103,7 +105,7 @@ VARIANTS = {
            "meter": "meters", "centimeter": "centimeters", "millimeter": "millimeters", "kilogram": "kilograms",
            "milligram": "milligrams", "milliliter": "milliliters", "liter": "liters", "hectare": "hectares",
            "kilowatt hour": "kilowatt hours", "milliamp hour": "milliamp hours", "milliampere hours": "milliamp hours",
-           "milliampere hour": "milliamp hours", "gigabyte": "gigabytes", "megabyte": "megabytes", "teaspoon": "teaspoons",
+           "milliampere hour": "milliamp hours", "gigabyte": "gigabytes", "megabyte": "megabytes", "teaspoon": "teaspoons", "minute": "minutes",
            # clipped forms that are also said as written ("the max load", "approx twenty minutes", "the ref number").
            "maximum": "max", "approximately": "approx", "reference": "ref"},
     "de": {"kilo": "kilogramm", "metern": "meter", "saint": "sankt",
@@ -220,6 +222,10 @@ def expand_written_forms(text: str, lang: str) -> str:
                 return m.group(0)
             if lang == "en" and written in ENGLISH_SPACED and not re.match(r".*\d\s", m.group(0)):
                 return m.group(0)   # "50m" (often 50 minutes) stays; "3.5 m" is metres
+            if lang == "en" and written == "m" and re.search(r"[$£€]\s?[\d.,]*$", m.string[:m.start()] + number):
+                return m.group(0)   # "$3.2 m" is million
+            if lang == "en" and written == "ha" and re.match(r"\s*ha\b", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "ha ha" is laughter
             return f"{number} {units[written]} "
 
         text = unit_re.sub(unit, text)
@@ -254,7 +260,7 @@ def fold_spoken_forms(text: str, lang: str) -> str:
         text = re.sub(r"\b(?:greater|less) than (?=[+-]?\d)", "", text)
         # "#" is stripped with the other symbols, so "Ticket #4471" is "ticket 4471"; a reading of the sign as
         # "number" ("ticket number 4471", also "No. 5") is dropped the same way.
-        text = re.sub(r"\bnumber (?=\d|one\b|[a-z]\d)", "", text)
+        text = re.sub(r"(?<!\ba )\bnumber (?=\d|one\b|[a-z]\d)", "", text)
     elif lang in PLUS_WORDS:
         words = text.split()
         text = " ".join(

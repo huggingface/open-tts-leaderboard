@@ -733,16 +733,21 @@ _GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
 # nothing numeric on either side: dates in the references are written with two-digit groups ("09/10", "23/09").
 _FRACTION_WORDS = {(1, 2): "one half", (1, 3): "one third", (2, 3): "two thirds", (1, 4): "one quarter",
                    (3, 4): "three quarters"}
-_FRACTION = re.compile(r"(?<![\d/.,:-])([1-3])/([2-4])(?![\d/.,:]|-\d)")
+_FRACTION = re.compile(r"(?<![\d/.,:-])([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")
 _VULGAR = {"½": ("one half", ".5"), "¼": ("one quarter", ".25"), "¾": ("three quarters", ".75")}
 _VULGAR_RE = re.compile(r"(\d*)\s?([½¼¾])")
+# "two and three quarters" / "two and a quarter" are what "2¾" / "2¼" become as a decimal ("one and a half" the number
+# normalizer already writes as 1.5).
+_AND_QUARTERS = re.compile(r"\b(\d+|one) and (?:(3) quarters?|a quarter|1 quarter)\b")
 
 
 def expand_fractions(s: str) -> str:
     """Raw text: "1/4" -> "one quarter", "¾" -> "three quarters", "1½" -> "1.5" (read "one and a half", which the
     number normalizer writes as 1.5)."""
-    s = _FRACTION.sub(lambda m: f" {_FRACTION_WORDS[(int(m.group(1)), int(m.group(2)))]} "
-                      if int(m.group(1)) < int(m.group(2)) else m.group(0), s)
+    def fraction(m):
+        words = _FRACTION_WORDS.get((int(m.group(1)), int(m.group(2))))
+        return f" {words} " if words else m.group(0)   # "2/4" (a time signature) and "3/2" stay as written
+    s = _FRACTION.sub(fraction, s)
 
     def vulgar(m):
         words, decimal = _VULGAR[m.group(2)]
@@ -758,12 +763,22 @@ _RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)")
 
 
 _OPEN = re.compile(r"\bopen\s*$", re.IGNORECASE)  # opening hours "open 9-5" (a decreasing pair, read "nine to five")
+# A score is read "three five" or "three to five" depending on the speaker; it is left alone, increasing or not.
+_SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|trails?|score[ds]?|final|win|loss|victory|defeat)"
+                    r"(?:\s+\w+){0,2}\s*$", re.IGNORECASE)
 
 
 def expand_ranges(s: str) -> str:
     def repl(m):
         a, b = int(m.group(1)), int(m.group(2))
-        if b > a or _OPEN.search(s[:m.start()]):
+        before = s[:m.start()]
+        if re.search(r"\s[-–]\s", m.group(0)) and len(m.group(1)) < 3 and len(m.group(2)) < 3:
+            return m.group(0)   # "2 - 5" is a subtraction ("1200 - 1400" is a time range, spaced by the time step)
+        if len(m.group(1)) == 3 and len(m.group(2)) == 4:
+            return m.group(0)   # "555-1234", a local phone number
+        if _SCORE.search(before):
+            return m.group(0)
+        if b > a or _OPEN.search(before):
             return f"{m.group(1)} to {m.group(2)}"
         return m.group(0)
     return _RANGE.sub(repl, s)
@@ -774,7 +789,7 @@ def expand_ranges(s: str) -> str:
 # match. A token is an address when it has "@" or "/", starts with "www." or ends in a domain or file extension.
 _ADDRESS_ENDINGS = ("com", "org", "net", "io", "sh", "ly", "uk", "png", "jpg", "jpeg", "gif", "pdf", "xlsx", "csv",
                     "log", "conf", "pptx", "docx", "zip", "exe", "json", "txt", "html")
-_ADDRESS_END = re.compile(r"\.(?:" + "|".join(_ADDRESS_ENDINGS) + r")$", re.IGNORECASE)
+_ADDRESS_END = re.compile(r"\.(?:" + "|".join(_ADDRESS_ENDINGS) + r")(?:/|$)", re.IGNORECASE)  # also "example.com/orders"
 
 
 def expand_addresses(s: str) -> str:
@@ -782,7 +797,8 @@ def expand_addresses(s: str) -> str:
         word, tail = re.match(r"(.*?)([.,;:!?)\]\"']*)$", m.group(0)).groups()
         if not re.search(r"[A-Za-z0-9]\.[A-Za-z]", word) and "@" not in word:
             return m.group(0)
-        if not ("@" in word or "/" in word or word.lower().startswith("www.") or _ADDRESS_END.search(word)):
+        # "/" alone is not enough: "a.m./p.m." and "U.S./Mexico" are abbreviations, not addresses.
+        if not ("@" in word or "://" in word or word.lower().startswith("www.") or _ADDRESS_END.search(word)):
             return m.group(0)
         word = re.sub(r"(?<=\w)@(?=\w)", " at ", word)
         word = re.sub(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])", " dot ", word)
@@ -894,6 +910,7 @@ class EnglishTextNormalizer:
         s = self.standardize_acronyms(s)
         s = fold_spoken_forms(s, "en")  # "+30" read "plus thirty" -> "30" (a sign); "miles an hour"
         s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
+        s = _AND_QUARTERS.sub(lambda m: f"{m.group(1)}.{75 if m.group(2) else 25}", s)  # "2 and 3 quarters" -> "2.75"
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
         s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates

@@ -145,5 +145,31 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertEqual(norm("It is 3.5 times faster."), "it is 3.5 times faster")
 
 
+    def test_not_rewritten(self):
+        # ordinary text the rules above must leave alone (a time signature, words that look like abbreviations,
+        # phone numbers, scores, subtractions, million, laughter)
+        self.assertEqual(norm("Play it in 2/4 time."), "play it in 24 time")
+        self.assertEqual(norm("Earth orbits the Sun."), "earth orbits the sun")
+        self.assertEqual(norm("Call 555-1234 now."), "call 555 1234 now")
+        self.assertEqual(norm("The team lost 3-5."), "the team lost 35")
+        self.assertEqual(norm("Calculate 2 - 5."), "calculate 25")
+        self.assertEqual(norm("Revenue was $3.2 m last year."), "revenue was $3.2 m last year")
+        self.assertEqual(norm("I won 5 ha ha."), "i won 5 ha ha")
+        self.assertEqual(norm("Add 8 fl. oz."), "add 8 fl oz")
+        self.assertEqual(norm("The answer is no. 5 people came."), "the answer is no 5 people came")
+        self.assertEqual(norm("He picked a number 5 times."), "he picked a number 5 times")
+        self.assertSame("8 a.m./5 p.m. shifts", "8 am 5 pm shifts")
+        self.assertSame("The U.S./Mexico border.", "The US Mexico border.")
+
+    def test_fractions_in_context(self):
+        self.assertSame("The ratio was 1/2.", "The ratio was one half.")
+        self.assertSame("Fill it 3/4, then stop.", "Fill it three quarters, then stop.")
+        self.assertSame("Add 2¾ cups.", "Add two and three quarters cups.")
+        self.assertSame("Add 2¼ cups.", "Add two and a quarter cups.")
+        self.assertSame("Mix 1 ¾ cups.", "Mix one and three quarters cups.")
+        self.assertSame("Wait 1 min.", "Wait one minute.")
+        self.assertSame("Open Sat., 9-12.", "Open Saturday, nine to twelve.")
+
+
 if __name__ == "__main__":
     unittest.main()
