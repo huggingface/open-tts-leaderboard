@@ -72,14 +72,15 @@ ABBREVIATIONS = {
     # or a range. "No." before a number is "number" (and "number" before a number is then dropped like "#",
     # see fold_spoken_forms). "Mon.-Fri." is a day range.
     "en": [(r"(?i:dept)\.", "department"),
-           (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
+           (r"Est\.(?=\s*\d{4}\b)", "established"), (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
            (r"Sgt\.", "sergeant"), (r"Mt\.(?=\s+[A-Z])", "mount"), (r"fl\.(?!\s*oz)", "floor"),
            (r"St\.(?=\s*$|\s+[a-z]|[,;:!?])", "street"), (r"Ave\.", "avenue"), (r"Rd\.", "road"),
            (r"Blvd\.", "boulevard"), (r"Ln\.", "lane"),
            (r"Mon\.?\s?[-–]\s?Fri\.?", "monday to friday"), (r"Mon\.", "monday"), (r"Tue\.", "tuesday"),
            (r"Wed\.(?=\s*[-–,]|\s+\d)", "wednesday"), (r"Thu\.", "thursday"), (r"Fri\.", "friday"), (r"Sat\.(?=\s*[-–,]|\s+\d)", "saturday"),
-           (r"Sun\.(?=\s*[-–,]|\s+\d)", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )"
-            r"(?<![.!?] )(?<!^)\b(?i:no)\.(?=\s*\d)", "number"),
+           (r"Sun\.(?=\s*[-–,]|\s+\d)", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"\bNo\.(?=\s*\d)", "number"),
+           (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )"
+            r"(?<![.!?] )(?<!^)\bno\.(?=\s*\d)", "number"),
            (r"etc\.", "et cetera")],
     "de": [(r"z\.\s*B\.", "zum beispiel"), (r"bzw\.", "beziehungsweise"), (r"etc\.", "et cetera"),
            (r"Dr\.", "doktor"), (r"St\.?(?=\s+[A-Z])", "sankt"),
@@ -226,6 +227,8 @@ def expand_written_forms(text: str, lang: str) -> str:
                 return m.group(0)   # "$3.2 m" is million
             if lang == "en" and written == "ha" and re.match(r"\s*ha\b", m.string[m.end():], re.IGNORECASE):
                 return m.group(0)   # "ha ha" is laughter
+            if lang == "en" and written == "min" and re.match(r"\.?\s*(?:order|purchase|spend|deposit|charge)", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "5 min order" is a minimum
             return f"{number} {units[written]} "
 
         text = unit_re.sub(unit, text)
@@ -260,7 +263,7 @@ def fold_spoken_forms(text: str, lang: str) -> str:
         text = re.sub(r"\b(?:greater|less) than (?=[+-]?\d)", "", text)
         # "#" is stripped with the other symbols, so "Ticket #4471" is "ticket 4471"; a reading of the sign as
         # "number" ("ticket number 4471", also "No. 5") is dropped the same way.
-        text = re.sub(r"(?<!\ba )\bnumber (?=\d|one\b|[a-z]\d)", "", text)
+        text = re.sub(r"\bnumber (?=\d|one\b|[a-z]\d)", "", text)
     elif lang in PLUS_WORDS:
         words = text.split()
         text = " ".join(

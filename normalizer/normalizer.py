@@ -734,24 +734,46 @@ _GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
 _FRACTION_WORDS = {(1, 2): "one half", (1, 3): "one third", (2, 3): "two thirds", (1, 4): "one quarter",
                    (3, 4): "three quarters"}
 _FRACTION = re.compile(r"(?<![\d/.,:-])([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")
-_VULGAR = {"½": ("one half", ".5"), "¼": ("one quarter", ".25"), "¾": ("three quarters", ".75")}
+_VULGAR = {"½": (1, 2), "¼": (1, 4), "¾": (3, 4)}
 _VULGAR_RE = re.compile(r"(\d*)\s?([½¼¾])")
-# "two and three quarters" / "two and a quarter" are what "2¾" / "2¼" become as a decimal ("one and a half" the number
-# normalizer already writes as 1.5).
-_AND_QUARTERS = re.compile(r"\b(\d+|one) and (?:(3) quarters?|a quarter|1 quarter)\b")
+# A whole number and a fraction: "5 1/2" (otherwise "5 one half", which the number normalizer joins to 51) and "2¾".
+_MIXED = re.compile(r"(?<![\d/.,:-])(\d+)\s+([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")
+# The same fraction read in other words, folded to one form on both sides: "three fourths" -> "three quarters",
+# "two and one quarter" -> "two and a quarter".
+_FRACTION_READINGS = ((re.compile(r"\b(one|three)[\s-]fourths?\b", re.IGNORECASE), lambda m: f"{m.group(1)} quarter"),
+                      (re.compile(r"\band one (quarter|third)\b", re.IGNORECASE), lambda m: f"and a {m.group(1)}"))
+
+
+def _mixed(whole, num, den):
+    """"5" + 1/2 -> "5.5" (read "five and a half", which the number normalizer writes as 5.5); "2" + 3/4 -> "2 and
+    three quarters", as it is read."""
+    if (num, den) == (1, 2):
+        return f"{whole}.5"
+    words = _FRACTION_WORDS.get((num, den))
+    if words is None:
+        return None
+    return f"{whole} and {'a ' + words.split()[1] if num == 1 else words}"
 
 
 def expand_fractions(s: str) -> str:
-    """Raw text: "1/4" -> "one quarter", "¾" -> "three quarters", "1½" -> "1.5" (read "one and a half", which the
-    number normalizer writes as 1.5)."""
+    """Raw text: "1/4" -> "one quarter", "¾" -> "three quarters", "1½" / "1 1/2" -> "1.5", "2¾" -> "2 and three
+    quarters"."""
+    for pattern, repl in _FRACTION_READINGS:
+        s = pattern.sub(repl, s)
+
+    def mixed(m):
+        out = _mixed(m.group(1), int(m.group(2)), int(m.group(3)))
+        return f" {out} " if out else m.group(0)
+    s = _MIXED.sub(mixed, s)
+
     def fraction(m):
         words = _FRACTION_WORDS.get((int(m.group(1)), int(m.group(2))))
         return f" {words} " if words else m.group(0)   # "2/4" (a time signature) and "3/2" stay as written
     s = _FRACTION.sub(fraction, s)
 
     def vulgar(m):
-        words, decimal = _VULGAR[m.group(2)]
-        return f"{m.group(1)}{decimal}" if m.group(1) else f" {words} "
+        num, den = _VULGAR[m.group(2)]
+        return f" {_mixed(m.group(1), num, den)} " if m.group(1) else f" {_FRACTION_WORDS[(num, den)]} "
     return _VULGAR_RE.sub(vulgar, s)
 
 
@@ -759,17 +781,25 @@ def expand_fractions(s: str) -> str:
 # (or the digits joined), so the reading counted an insertion of "to". Only an increasing pair (or opening hours,
 # "open 9-5") is a range: a score ("3-2") or a code ("#2026-77") is left alone; phone numbers and dates were already
 # read out before this.
-_RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)")
+# The second number may carry its unit or "am"/"pm" ("3-5pm", "10-15min", "5-10kg").
+_RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)"
+                    r"|(?<![\w#.,/:-])(\d+)[-–](\d+)(?=(?:[ap]\.?m\b\.?|min|kg|km|cm|mm|ml|h|hrs?|g|m|s|mph|kph)\b)")
 
 
-_OPEN = re.compile(r"\bopen\s*$", re.IGNORECASE)  # opening hours "open 9-5" (a decreasing pair, read "nine to five")
+# Opening hours "open 9-5", "open Mon-Fri, 9-5", "Wed. 9-5": a decreasing pair of clock hours read "nine to five"
+# ("open 24-7" is "twenty four seven").
+_OPEN = re.compile(r"(?:\bopen\b|\bhours\b|\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?|\bdaily\b)[^.\d]{0,30}$", re.IGNORECASE)
 # A score is read "three five" or "three to five" depending on the speaker; it is left alone, increasing or not.
-_SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|trails?|score[ds]?|final|win|loss|victory|defeat)"
+_SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|trails?|score[ds]?|final|win|loss|victory|defeat"
+                    r"|ended|finished|went down|went up|match|game)"
                     r"(?:\s+\w+){0,2}\s*$", re.IGNORECASE)
 
 
 def expand_ranges(s: str) -> str:
     def repl(m):
+        if m.group(1) is None:   # the unit form: "3-5pm" -> "3 to 5 pm"
+            a, b = int(m.group(3)), int(m.group(4))
+            return f"{m.group(3)} to {m.group(4)} " if b > a else m.group(0)
         a, b = int(m.group(1)), int(m.group(2))
         before = s[:m.start()]
         if re.search(r"\s[-–]\s", m.group(0)) and len(m.group(1)) < 3 and len(m.group(2)) < 3:
@@ -778,7 +808,7 @@ def expand_ranges(s: str) -> str:
             return m.group(0)   # "555-1234", a local phone number
         if _SCORE.search(before):
             return m.group(0)
-        if b > a or _OPEN.search(before):
+        if b > a or (a <= 12 and b <= 12 and _OPEN.search(before)):
             return f"{m.group(1)} to {m.group(2)}"
         return m.group(0)
     return _RANGE.sub(repl, s)
@@ -910,7 +940,6 @@ class EnglishTextNormalizer:
         s = self.standardize_acronyms(s)
         s = fold_spoken_forms(s, "en")  # "+30" read "plus thirty" -> "30" (a sign); "miles an hour"
         s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
-        s = _AND_QUARTERS.sub(lambda m: f"{m.group(1)}.{75 if m.group(2) else 25}", s)  # "2 and 3 quarters" -> "2.75"
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
         s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates

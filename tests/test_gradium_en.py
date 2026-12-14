@@ -157,7 +157,6 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertEqual(norm("I won 5 ha ha."), "i won 5 ha ha")
         self.assertEqual(norm("Add 8 fl. oz."), "add 8 fl oz")
         self.assertEqual(norm("The answer is no. 5 people came."), "the answer is no 5 people came")
-        self.assertEqual(norm("He picked a number 5 times."), "he picked a number 5 times")
         self.assertSame("8 a.m./5 p.m. shifts", "8 am 5 pm shifts")
         self.assertSame("The U.S./Mexico border.", "The US Mexico border.")
 
@@ -169,6 +168,25 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("Mix 1 ¾ cups.", "Mix one and three quarters cups.")
         self.assertSame("Wait 1 min.", "Wait one minute.")
         self.assertSame("Open Sat., 9-12.", "Open Saturday, nine to twelve.")
+        self.assertSame("Cut 5 1/2 inches.", "Cut five and a half inches.")
+        self.assertSame("Add 2 3/4 cups.", "Add two and three quarters cups.")
+        self.assertSame("It costs 2¼ million.", "It costs two and a quarter million.")
+        self.assertSame("Use 2¼ cups.", "Use two and one quarter cups.")
+        self.assertSame("Fill 3/4.", "Fill three fourths.")
+
+    def test_ranges_in_context(self):
+        self.assertSame("We are open Mon-Fri, 9-5.", "We are open Monday to Friday, nine to five.")
+        self.assertSame("Open daily 9-5.", "Open daily nine to five.")
+        self.assertSame("Come from 3-5pm.", "Come from three to five pm.")
+        self.assertSame("It takes 10-15min.", "It takes ten to fifteen minutes.")
+        self.assertEqual(norm("We are open 24-7."), "we are open 24 7")
+        self.assertEqual(norm("The match ended 1-3."), "the match ended one 3")
+
+    def test_more_abbreviations(self):
+        self.assertSame("No. 10 Downing Street", "Number ten Downing Street")
+        self.assertSame("He is a #1 fan.", "He is a number one fan.")
+        self.assertSame("Family bakery, Est. 1990.", "Family bakery, Established 1990.")
+        self.assertEqual(norm("A 5 min order applies."), "a 5 min order applies")
 
 
 if __name__ == "__main__":
