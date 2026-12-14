@@ -72,14 +72,14 @@ ABBREVIATIONS = {
     # or a range. "No." before a number is "number" (and "number" before a number is then dropped like "#",
     # see fold_spoken_forms). "Mon.-Fri." is a day range.
     "en": [(r"(?i:dept)\.", "department"),
-           (r"Est\.(?=\s*\d{4}\b)", "established"), (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
+           (r"Est\.(?=\s*(?:in\s+)?\d{4})", "established"), (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
            (r"Sgt\.", "sergeant"), (r"Mt\.(?=\s+[A-Z])", "mount"), (r"fl\.(?!\s*oz)", "floor"),
            (r"St\.(?=\s*$|\s+[a-z]|[,;:!?])", "street"), (r"Ave\.", "avenue"), (r"Rd\.", "road"),
            (r"Blvd\.", "boulevard"), (r"Ln\.", "lane"),
            (r"Mon\.?\s?[-–]\s?Fri\.?", "monday to friday"), (r"Mon\.", "monday"), (r"Tue\.", "tuesday"),
            (r"Wed\.(?=\s*[-–,]|\s+\d)", "wednesday"), (r"Thu\.", "thursday"), (r"Fri\.", "friday"), (r"Sat\.(?=\s*[-–,]|\s+\d)", "saturday"),
            (r"Sun\.(?=\s*[-–,]|\s+\d)", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"\bNo\.(?=\s*\d)", "number"),
-           (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )"
+           (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )(?<!\bor )(?<!\bnot )(?<!\band )"
             r"(?<![.!?] )(?<!^)\bno\.(?=\s*\d)", "number"),
            (r"etc\.", "et cetera")],
     "de": [(r"z\.\s*B\.", "zum beispiel"), (r"bzw\.", "beziehungsweise"), (r"etc\.", "et cetera"),
@@ -221,10 +221,18 @@ def expand_written_forms(text: str, lang: str) -> str:
             last = number.strip().lower().split("-")[-1]   # "sixty-four"
             if not number[0].isdigit() and (written in DIGIT_ONLY or last not in number_words(lang)):
                 return m.group(0)
+            if lang == "en" and written == "mm" and not number[0].isdigit():
+                return m.group(0)   # "two mm three" is a filler
             if lang == "en" and written in ENGLISH_SPACED and not re.match(r".*\d\s", m.group(0)):
                 return m.group(0)   # "50m" (often 50 minutes) stays; "3.5 m" is metres
             if lang == "en" and written == "m" and re.search(r"[$£€]\s?[\d.,]*$", m.string[:m.start()] + number):
                 return m.group(0)   # "$3.2 m" is million
+            if lang == "en" and written == "m" and re.match(
+                    r"\s*(?:people|users|views|subscribers|customers|downloads|visitors|viewers|followers|residents|"
+                    r"inhabitants|copies|units|votes|dollars|euros|pounds)\b", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "8 m people" is million
+            if lang == "en" and written == "L" and re.search(r"\bsize\s+[\d.]*$", m.string[:m.start()], re.IGNORECASE):
+                return m.group(0)   # "size 10 L" is a size
             if lang == "en" and written == "ha" and re.match(r"\s*ha\b", m.string[m.end():], re.IGNORECASE):
                 return m.group(0)   # "ha ha" is laughter
             if lang == "en" and written == "min" and re.match(r"\.?\s*(?:order|purchase|spend|deposit|charge)", m.string[m.end():], re.IGNORECASE):

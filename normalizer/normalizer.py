@@ -733,11 +733,11 @@ _GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
 # nothing numeric on either side: dates in the references are written with two-digit groups ("09/10", "23/09").
 _FRACTION_WORDS = {(1, 2): "one half", (1, 3): "one third", (2, 3): "two thirds", (1, 4): "one quarter",
                    (3, 4): "three quarters"}
-_FRACTION = re.compile(r"(?<![\d/.,:-])([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")
+_FRACTION = re.compile(r"(?<![\w/.,:-])([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")   # not "Q1/2", "H1/2"
 _VULGAR = {"½": (1, 2), "¼": (1, 4), "¾": (3, 4)}
-_VULGAR_RE = re.compile(r"(\d*)\s?([½¼¾])")
+_VULGAR_RE = re.compile(r"(?<!\d)(\d{1,2})?\s?([½¼¾])")
 # A whole number and a fraction: "5 1/2" (otherwise "5 one half", which the number normalizer joins to 51) and "2¾".
-_MIXED = re.compile(r"(?<![\d/.,:-])(\d+)\s+([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")
+_MIXED = re.compile(r"(?<![\w/.,:-])(\d{1,2})\s+([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")   # not a year: "In 2030 1/2 of cars"
 # The same fraction read in other words, folded to one form on both sides: "three fourths" -> "three quarters",
 # "two and one quarter" -> "two and a quarter".
 _FRACTION_READINGS = ((re.compile(r"\b(one|three)[\s-]fourths?\b", re.IGNORECASE), lambda m: f"{m.group(1)} quarter"),
@@ -783,16 +783,21 @@ def expand_fractions(s: str) -> str:
 # read out before this.
 # The second number may carry its unit or "am"/"pm" ("3-5pm", "10-15min", "5-10kg").
 _RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)"
-                    r"|(?<![\w#.,/:-])(\d+)[-–](\d+)(?=(?:[ap]\.?m\b\.?|min|kg|km|cm|mm|ml|h|hrs?|g|m|s|mph|kph)\b)")
+                    r"|(?<![\w#.,/:-])(\d+)[-–](\d+)(?=(?:[ap]\.?m\b\.?|min|kg|km|cm|mm|ml|hrs?|mph|kph)\b)")
 
 
 # Opening hours "open 9-5", "open Mon-Fri, 9-5", "Wed. 9-5": a decreasing pair of clock hours read "nine to five"
 # ("open 24-7" is "twenty four seven").
-_OPEN = re.compile(r"(?:\bopen\b|\bhours\b|\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?|\bdaily\b)[^.\d]{0,30}$", re.IGNORECASE)
+_OPEN = re.compile(r"(?:\bopen\b|\bhours\b|\b(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thu(?:rs?)?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\b\.?|\bdaily\b)[^.\d]{0,30}$", re.IGNORECASE)
 # A score is read "three five" or "three to five" depending on the speaker; it is left alone, increasing or not.
 _SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|trails?|score[ds]?|final|win|loss|victory|defeat"
-                    r"|ended|finished|went down|went up|match|game)"
+                    r"|ended|finished|went down|went up|match|game|vote[ds]?|record)"
                     r"(?:\s+\w+){0,2}\s*$", re.IGNORECASE)
+
+
+# Pairs that are names ("9-11", "7-11"), a "1-2 punch", a season record ("10-12 this season").
+_NAMED_PAIRS = {(9, 11), (7, 11), (24, 7)}
+_NOT_RANGE_AFTER = re.compile(r"\s+(?:punch|combo|this season|on the season|record)\b", re.IGNORECASE)
 
 
 def expand_ranges(s: str) -> str:
@@ -806,7 +811,7 @@ def expand_ranges(s: str) -> str:
             return m.group(0)   # "2 - 5" is a subtraction ("1200 - 1400" is a time range, spaced by the time step)
         if len(m.group(1)) == 3 and len(m.group(2)) == 4:
             return m.group(0)   # "555-1234", a local phone number
-        if _SCORE.search(before):
+        if _SCORE.search(before) or _NOT_RANGE_AFTER.match(s, m.end()) or (a, b) in _NAMED_PAIRS:
             return m.group(0)
         if b > a or (a <= 12 and b <= 12 and _OPEN.search(before)):
             return f"{m.group(1)} to {m.group(2)}"
@@ -838,7 +843,8 @@ def expand_addresses(s: str) -> str:
 
 # "six o'clock" is normalized "60 clock" ("o" is read as a zero), which matches neither "6:00" ("600") nor "6".
 # Folded to the form of the clock time.
-_OCLOCK = re.compile(r"\b(\d{1,2})0 clock\b")
+_OCLOCK_RAW = re.compile(r"\bo['’]\s?clock\b", re.IGNORECASE)   # marked in the raw text, so "20 clock towers" is left alone
+_OCLOCK = re.compile(r"\b(\d{1,2}) oclock\b")
 
 
 class EnglishTextNormalizer:
@@ -907,6 +913,7 @@ class EnglishTextNormalizer:
         self.compound_words = english_compound_normalizer
 
     def __call__(self, s: str):
+        s = _OCLOCK_RAW.sub("oclock", s)  # "o'clock" as one token (folded below)
         s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
         s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
         s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
@@ -943,7 +950,7 @@ class EnglishTextNormalizer:
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
         s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
-        s = _OCLOCK.sub(r"\g<1>00", s)  # "six o'clock" ("60 clock") -> "600", as "6:00"
+        s = _OCLOCK.sub(r"\g<1>00", s)  # "six o'clock" ("6 oclock") -> "600", as "6:00"
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)

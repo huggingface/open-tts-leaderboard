@@ -188,6 +188,19 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("Family bakery, Est. 1990.", "Family bakery, Established 1990.")
         self.assertEqual(norm("A 5 min order applies."), "a 5 min order applies")
 
+    def test_left_alone(self):
+        # names, scores and records that look like ranges; million and sizes that look like units; fillers
+        for text, expected in [("The 9-11 attacks", "the 9 11 attacks"), ("Shop at 7-11", "shop at 7 11"),
+                               ("The vote was 4-5", "the vote was 45"), ("They are 10-12 this season", "they are 10 12 this season"),
+                               ("The deal is $3-5m", "the deal is $3 5m"), ("Sunny days 8-2", "sunny days 82"),
+                               ("Population is 8 m people", "population is 8m people"), ("Size 10 L shirts", "size 10 l shirts"),
+                               ("it took two mm three hours", "it took 23 hours"), ("Yes or no. 5 people came.", "yes or no 5 people came"),
+                               ("Q1/2 results", "q one 2 results"), ("the 20 clock towers", "the 20 clock towers")]:
+            with self.subTest(text=text):
+                self.assertEqual(norm(text), expected)
+        self.assertSame("Est. in 1990", "Established in 1990")
+        self.assertSame("It is 6 o'clock.", "It is six o'clock.", "It is 6:00.")
+
 
 if __name__ == "__main__":
     unittest.main()
