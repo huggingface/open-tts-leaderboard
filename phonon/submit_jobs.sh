@@ -21,6 +21,8 @@ PHONON_THREADS="${PHONON_THREADS:-1}"
 PHONON_MODELS=(
     "gradium/phonon-31m-en en 0.4.0"
     "gradium/phonon-40m-en en 0.4.0"
+    "gradium/phonon-7m-en en 0.8.3"
+    "gradium/phonon-14m-en en 0.8.3"
     "gradium/phonon-40m-fr fr 0.4.0"
     "gradium/phonon-40m-de de 0.4.0"
     "gradium/phonon-40m-es es 0.4.0"
