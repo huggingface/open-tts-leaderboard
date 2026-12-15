@@ -86,7 +86,7 @@ esac
 PHONON_SELECTED=false
 for selected in "$@"; do
     case "$selected" in
-        phonon|phonon-31m-en|phonon-40m-en|gradium/phonon-31m-en|gradium/phonon-40m-en) PHONON_SELECTED=true ;;
+        phonon|phonon-31m-en|phonon-40m-en|phonon-4.5m-en-9voices|phonon-6.8m-en|phonon-13.3m-en|gradium/phonon-31m-en|gradium/phonon-40m-en|gradium/phonon-4.5m-en-9voices|gradium/phonon-6.8m-en|gradium/phonon-13.3m-en) PHONON_SELECTED=true ;;
     esac
 done
 PHONON_TTFA_MODE="${PHONON_TTFA_MODE:-streaming}"
@@ -272,6 +272,9 @@ if ${PHONON_SELECTED}; then
     TTFA_TARGETS+=(
         "phonon-31m-en|phonon|${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}|gradium/phonon-31m-en||"
         "phonon-40m-en|phonon|${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}|gradium/phonon-40m-en||"
+        "phonon-4.5m-en-9voices|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-4.5m-en-9voices||"
+        "phonon-6.8m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-6.8m-en||"
+        "phonon-13.3m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-13.3m-en||"
     )
 fi
 
