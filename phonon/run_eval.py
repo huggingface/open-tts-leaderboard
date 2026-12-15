@@ -44,8 +44,8 @@ from run_eval_utils import (
 MODELS = {
     "gradium/phonon-31m-en": ("en", "92741c5b07d085ff840e26fea8ce43110b87852f", "0.4.0"),
     "gradium/phonon-40m-en": ("en", "bc7e8ae7e543a7a3e4604753e42fbda76ddf0781", "0.4.0"),
-    "gradium/phonon-6.8m-en": ("en", "1bce4f13e497dfeb97ce2ca49be6149d04a314d2", "0.8.3"),
-    "gradium/phonon-13m-en": ("en", "8217f08a01886eced5cf53dfc096f186d415c312", "0.8.3"),
+    "gradium/phonon-6.8m-en": ("en", "eaeeb489e98d5e6f22cff7cfd5c6d47ca3589b7f", "0.8.3"),
+    "gradium/phonon-13m-en": ("en", "69ad221909af44d07c33103d381fa853b632d3d7", "0.8.3"),
     "gradium/phonon-4.5m-en-9voices": ("en", "36894c6cb669fb9ee6cd6c733a019f0263dd7962", "0.8.3"),
     "gradium/phonon-40m-fr": ("fr", "d91086970206b88efd2c88ca971d0628b5968f0f", "0.4.0"),
     "gradium/phonon-40m-de": ("de", "79cfc7b47fcfc0b666657b981eb366415023a862", "0.4.0"),
