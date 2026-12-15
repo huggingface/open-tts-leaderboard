@@ -22,7 +22,7 @@ PHONON_MODELS=(
     "gradium/phonon-31m-en en 0.4.0"
     "gradium/phonon-40m-en en 0.4.0"
     "gradium/phonon-6.8m-en en 0.8.3"
-    "gradium/phonon-13m-en en 0.8.3"
+    "gradium/phonon-13.3m-en en 0.8.3"
     "gradium/phonon-4.5m-en-9voices en 0.8.3"
     "gradium/phonon-40m-fr fr 0.4.0"
     "gradium/phonon-40m-de de 0.4.0"
