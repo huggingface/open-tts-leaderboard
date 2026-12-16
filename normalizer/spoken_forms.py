@@ -108,7 +108,9 @@ VARIANTS = {
            "kilowatt hour": "kilowatt hours", "milliamp hour": "milliamp hours", "milliampere hours": "milliamp hours",
            "milliampere hour": "milliamp hours", "gigabyte": "gigabytes", "megabyte": "megabytes", "teaspoon": "teaspoons", "minute": "minutes",
            # clipped forms that are also said as written ("the max load", "approx twenty minutes", "the ref number").
-           "maximum": "max", "approximately": "approx", "reference": "ref"},
+           "maximum": "max", "approximately": "approx", "reference": "ref",
+           # the "-" of an e-mail address, read "dash" or "hyphen".
+           "hyphen": "dash"},
     "de": {"kilo": "kilogramm", "metern": "meter", "saint": "sankt",
            # math operators: the "oder" is often dropped in the comparison readings.
            "größer gleich": "größer oder gleich", "kleiner gleich": "kleiner oder gleich"},

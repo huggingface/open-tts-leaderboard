@@ -841,7 +841,27 @@ _ADDRESS_ENDINGS = ("com", "org", "net", "io", "sh", "ly", "uk", "png", "jpg", "
 _ADDRESS_END = re.compile(r"\.(?:" + "|".join(_ADDRESS_ENDINGS) + r")(?:/|$)", re.IGNORECASE)  # also "example.com/orders"
 
 
+_FILE_ENDINGS = ("png", "jpg", "jpeg", "gif", "pdf", "xlsx", "csv", "log", "conf", "pptx", "docx", "zip", "exe", "json",
+                 "txt", "html")
+_FILE_END = re.compile(r"\.(?:" + "|".join(_FILE_ENDINGS) + r")$", re.IGNORECASE)
+# An e-mail address, written ("no-reply@shop.example.com") or spoken ("no dash reply at shop dot example dot com").
+_EMAIL_WRITTEN = re.compile(r"\S+@\S+\.[A-Za-z]{2,}")
+_EMAIL_SPOKEN = re.compile(r"\bat\b(?:\s+\w+){1,4}?\s+dot\s+(?:com|org|net|io|co|uk|sh|ly|edu|gov)\b", re.IGNORECASE)
+
+
+def _is_email(word: str) -> bool:
+    return "@" in word and not _FILE_END.search(word.rstrip(".,;:!?)]\"'"))
+
+
 def expand_addresses(s: str) -> str:
+    # An underscore in a file name is a separator: "report_final_v3.pdf" is "report final v3 dot pdf" or "report
+    # underscore final underscore v3 dot pdf", so the spoken word is dropped. In an e-mail address "_" and "-" are part
+    # of the name ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do. A text with an
+    # e-mail address (written or spoken) keeps its spoken "underscore" and "dash".
+    has_email = any(_is_email(w) for w in s.split()) or bool(_EMAIL_SPOKEN.search(s))
+    if not has_email:
+        s = re.sub(r"\bunderscores?\b", " ", s, flags=re.IGNORECASE)
+
     def token(m):
         word, tail = re.match(r"(.*?)([.,;:!?)\]\"']*)$", m.group(0)).groups()
         if not re.search(r"[A-Za-z0-9]\.[A-Za-z]", word) and "@" not in word:
@@ -849,8 +869,14 @@ def expand_addresses(s: str) -> str:
         # "/" alone is not enough: "a.m./p.m." and "U.S./Mexico" are abbreviations, not addresses.
         if not ("@" in word or "://" in word or word.lower().startswith("www.") or _ADDRESS_END.search(word)):
             return m.group(0)
+        email = _is_email(word)
         word = re.sub(r"(?<=\w)@(?=\w)", " at ", word)
         word = re.sub(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])", " dot ", word)
+        if email:
+            word = re.sub(r"(?<=\w)_(?=\w)", " underscore ", word)
+            word = re.sub(r"(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])", " dash ", word)
+        else:
+            word = re.sub(r"(?<=\w)_(?=\w)", " ", word)
         return word + tail
     return re.sub(r"\S+", token, s)
 

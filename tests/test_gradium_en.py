@@ -185,6 +185,29 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("Payment 3391-8820 was declined.", "Payment 3,391-8,820 was declined.")
         self.assertDiffer("Payment 3391-8820 was declined.", "Payment 3391 to 8820 was declined.")
 
+    def test_underscores_in_file_names(self):
+        # an underscore is a separator: spoken or skipped, both match; "dot" and "at" must still be said
+        self.assertSame("The file is called report_final_v3.pdf.",
+                        "The file is called report underscore final underscore v3 dot pdf.",
+                        "The file is called report final v3 dot pdf.")
+        self.assertDiffer("The file is called report_final_v3.pdf.", "The file is called report final v3 pdf.")
+        self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.",
+                        "The image is logo underscore dark at 2x dot png.")
+        self.assertDiffer("The image is logo_dark@2x.png.", "The image is logo dark 2x dot png.")
+
+    def test_dashes_and_underscores_in_emails(self):
+        # in an e-mail address they are part of the name and must be said
+        self.assertSame("Reply to no-reply@shop.example.com is not monitored.",
+                        "Reply to no dash reply at shop dot example dot com is not monitored.",
+                        "Reply to no hyphen reply at shop dot example dot com is not monitored.",
+                        "Reply to no-reply@shop.example.com is not monitored.")
+        self.assertDiffer("Reply to no-reply@shop.example.com is not monitored.",
+                          "Reply to no reply at shop dot example dot com is not monitored.")
+        self.assertSame("Write to jo_smith@example.com.", "Write to jo underscore smith at example dot com.")
+        self.assertDiffer("Write to jo_smith@example.com.", "Write to jo smith at example dot com.")
+        # a file name that has an "@" is not an e-mail address
+        self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.")
+
     def test_ranges_in_context(self):
         self.assertSame("We are open Mon-Fri, 9-5.", "We are open Monday to Friday, nine to five.")
         self.assertSame("Open daily 9-5.", "Open daily nine to five.")
