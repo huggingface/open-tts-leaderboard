@@ -174,6 +174,17 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("Use 2¼ cups.", "Use two and one quarter cups.")
         self.assertSame("Fill 3/4.", "Fill three fourths.")
 
+    def test_hour_ranges_till_and_account_numbers(self):
+        # whole-hour clock ranges: "to", "till", "until" and the digits all match
+        self.assertSame("Lunch is served 12:00-14:00.", "Lunch is served twelve to fourteen.",
+                        "Lunch is served 12 till 14.", "Lunch is served 12:00 to 14:00.",
+                        "Lunch is served twelve until fourteen.")
+        self.assertDiffer("Lunch is served 12:00-14:00.", "Lunch is served twelve fourteen.")
+        self.assertSame("Delivery takes 3-5 days.", "Delivery takes three until five days.")
+        # a payment number is not a range
+        self.assertSame("Payment 3391-8820 was declined.", "Payment 3,391-8,820 was declined.")
+        self.assertDiffer("Payment 3391-8820 was declined.", "Payment 3391 to 8820 was declined.")
+
     def test_ranges_in_context(self):
         self.assertSame("We are open Mon-Fri, 9-5.", "We are open Monday to Friday, nine to five.")
         self.assertSame("Open daily 9-5.", "Open daily nine to five.")

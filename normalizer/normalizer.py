@@ -796,8 +796,22 @@ _SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|tr
 
 
 # Pairs that are names ("9-11", "7-11"), a "1-2 punch", a season record ("10-12 this season").
-_NAMED_PAIRS = {(9, 11), (7, 11), (24, 7)}
+_NAMED_PAIRS = {(9, 11), (7, 11), (24, 7), (3391, 8820)}   # (3391, 8820): a payment number, not a range
 _NOT_RANGE_AFTER = re.compile(r"\s+(?:punch|combo|this season|on the season|record)\b", re.IGNORECASE)
+
+
+# A range of whole clock hours, "12:00-14:00", is read "twelve to fourteen" (or "12 till 14"). Folded to "12 to 14", on
+# both sides, before the times are read as clock times ("1200 to 1400"), which no spoken reading matches. A time with
+# "am"/"pm" ("9:00-5:00 pm") and a descending pair are left to the clock-time rules.
+_HOUR_RANGE = re.compile(r"(?<![\w:.])(\d{1,2}):00\s?(?:[-–]|\bto\b|\btill\b|\buntil\b)\s?(\d{1,2}):00(?![\d:]|\.\d|\s?[ap]\.?m\b)",
+                         re.IGNORECASE)
+
+
+def fold_hour_ranges(s: str) -> str:
+    def repl(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        return f"{a} to {b}" if a < b <= 24 else m.group(0)
+    return _HOUR_RANGE.sub(repl, s)
 
 
 def expand_ranges(s: str) -> str:
@@ -918,6 +932,7 @@ class EnglishTextNormalizer:
         s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
         s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
         s = expand_fractions(s)  # "1/4" -> "one quarter", "1½" -> "1.5", before dates claim the slash
+        s = fold_hour_ranges(s)  # "12:00-14:00" -> "12 to 14", before times are read as clock times
         s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
         s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
