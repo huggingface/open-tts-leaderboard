@@ -849,6 +849,10 @@ _EMAIL_WRITTEN = re.compile(r"\S+@\S+\.[A-Za-z]{2,}")
 _EMAIL_SPOKEN = re.compile(r"\bat\b(?:\s+\w+){1,4}?\s+dot\s+(?:com|org|net|io|co|uk|sh|ly|edu|gov)\b", re.IGNORECASE)
 
 
+_FILE_DOT = re.compile(r"\s+dot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")$)", re.IGNORECASE)
+_SPOKEN_FILE_DOT = re.compile(r"\bdot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")\b)", re.IGNORECASE)
+
+
 def _is_email(word: str) -> bool:
     return "@" in word and not _FILE_END.search(word.rstrip(".,;:!?)]\"'"))
 
@@ -858,6 +862,9 @@ def expand_addresses(s: str) -> str:
     # underscore final underscore v3 dot pdf", so the spoken word is dropped. In an e-mail address "_" and "-" are part
     # of the name ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do. A text with an
     # e-mail address (written or spoken) keeps its spoken "underscore" and "dash".
+    # The "dot" before a known file extension is optional: "settings.json" is "settings dot json" or "settings JSON".
+    # A domain ("example.com", "gradium.sh") and an e-mail address still need their "dot".
+    s = _SPOKEN_FILE_DOT.sub("", s)
     has_email = any(_is_email(w) for w in s.split()) or bool(_EMAIL_SPOKEN.search(s))
     if not has_email:
         s = re.sub(r"\bunderscores?\b", " ", s, flags=re.IGNORECASE)
@@ -877,6 +884,7 @@ def expand_addresses(s: str) -> str:
             word = re.sub(r"(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])", " dash ", word)
         else:
             word = re.sub(r"(?<=\w)_(?=\w)", " ", word)
+            word = _FILE_DOT.sub(" ", word)
         return word + tail
     return re.sub(r"\S+", token, s)
 

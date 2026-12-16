@@ -139,7 +139,7 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("Visit www.example.org/help to reset it.", "Visit www dot example dot org help to reset it.")
         self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.")
         self.assertDiffer("Send it to support@example.com.", "Send it to support example com.")
-        self.assertDiffer("Open settings.json and change the port.", "Open settings JSON and change the port.")
+        self.assertSame("Open settings.json and change the port.", "Open settings JSON and change the port.")  # known extension: the "dot" is optional
         # not addresses: an abbreviation, a decimal, a sentence end
         self.assertEqual(norm("Pay by card, i.e. no cheques."), "pay by card i e no checks")
         self.assertEqual(norm("It is 3.5 times faster."), "it is 3.5 times faster")
@@ -190,7 +190,7 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertSame("The file is called report_final_v3.pdf.",
                         "The file is called report underscore final underscore v3 dot pdf.",
                         "The file is called report final v3 dot pdf.")
-        self.assertDiffer("The file is called report_final_v3.pdf.", "The file is called report final v3 pdf.")
+        self.assertSame("The file is called report_final_v3.pdf.", "The file is called report final v3 pdf.")
         self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.",
                         "The image is logo underscore dark at 2x dot png.")
         self.assertDiffer("The image is logo_dark@2x.png.", "The image is logo dark 2x dot png.")
@@ -207,6 +207,13 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertDiffer("Write to jo_smith@example.com.", "Write to jo smith at example dot com.")
         # a file name that has an "@" is not an e-mail address
         self.assertSame("The image is logo_dark@2x.png.", "The image is logo dark at 2x dot png.")
+
+    def test_dot_optional_before_known_file_extensions_only(self):
+        self.assertSame("The config file is nginx.conf.", "The config file is nginx conf.", "The config file is nginx dot conf.")
+        # a domain, an e-mail address and a script name still need their "dot"
+        self.assertDiffer("Go to gradium.sh/docs for the guide.", "Go to gradium sh slash docs for the guide.")
+        self.assertDiffer("Send it to support@example.com.", "Send it to support at example com.")
+        self.assertDiffer("The script is deploy.sh in the root folder.", "The script is deploy sh in the root folder.")
 
     def test_ranges_in_context(self):
         self.assertSame("We are open Mon-Fri, 9-5.", "We are open Monday to Friday, nine to five.")
