@@ -215,6 +215,17 @@ class GradiumEnglishTest(unittest.TestCase):
         self.assertDiffer("Send it to support@example.com.", "Send it to support at example com.")
         self.assertDiffer("The script is deploy.sh in the root folder.", "The script is deploy sh in the root folder.")
 
+    def test_underscore_and_dot_kept_as_words_outside_file_names(self):
+        # a prompt that says "underscore", or "dot" before a word that is also an extension, keeps the word
+        self.assertDiffer("Press the underscore key.", "Press the key.")
+        self.assertSame("Press the underscore key.", "Press the underscore key.")
+        self.assertDiffer("Connect the dot log file.", "Connect the log file.")
+        self.assertDiffer("Type an underscore, then the name.", "Type, then the name.")
+        # a spoken "underscore" is a correct reading even when the extension is misheard: no insertion
+        self.assertSame("The export is saved as sales_2026-Q3.xlsx.", "The export is saved as sales underscore 2026 Q3 dot xlsx.")
+        self.assertEqual(norm("The export is saved as sales underscore 2026 Q3 dot xlxx."), "the export is saved as sales 2026 q3 dot xlxx")
+        self.assertDiffer("Use underscore, not dash.", "Use, not dash.")
+
     def test_ranges_in_context(self):
         self.assertSame("We are open Mon-Fri, 9-5.", "We are open Monday to Friday, nine to five.")
         self.assertSame("Open daily 9-5.", "Open daily nine to five.")

@@ -850,6 +850,11 @@ _EMAIL_SPOKEN = re.compile(r"\bat\b(?:\s+\w+){1,4}?\s+dot\s+(?:com|org|net|io|co
 
 
 _FILE_DOT = re.compile(r"\s+dot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")$)", re.IGNORECASE)
+# Extensions that are not also everyday words ("log" and "zip" are), so the word alone says a file name is read out.
+_EXTENSION_WORD = re.compile(r"\b(?:png|jpe?g|gif|pdf|xlsx|csv|pptx|docx|exe|json|txt|html|conf)\b", re.IGNORECASE)
+_UNDERSCORE_WORD = re.compile(r"\b(?:the|a|an|this|that|each|every|any|press|type|use|add|insert|enter|write|put|include|"
+                              r"key|say|no|with|an?)\s+$|^\s*$", re.IGNORECASE)
+_AFTER_ARTICLE = re.compile(r"\b(?:the|a|an|this|that|each|every|any)\s+$", re.IGNORECASE)
 _SPOKEN_FILE_DOT = re.compile(r"\bdot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")\b)", re.IGNORECASE)
 
 
@@ -863,11 +868,23 @@ def expand_addresses(s: str) -> str:
     # of the name ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do. A text with an
     # e-mail address (written or spoken) keeps its spoken "underscore" and "dash".
     # The "dot" before a known file extension is optional: "settings.json" is "settings dot json" or "settings JSON".
-    # A domain ("example.com", "gradium.sh") and an e-mail address still need their "dot".
-    s = _SPOKEN_FILE_DOT.sub("", s)
+    # A domain ("example.com", "gradium.sh") and an e-mail address still need their "dot". Only a "dot" that follows a
+    # name is dropped, not one after an article ("connect the dot log" keeps it).
+    file_context = bool(_SPOKEN_FILE_DOT.search(s))   # a file name read out: "... dot pdf"
+    s = _SPOKEN_FILE_DOT.sub(lambda m: m.group(0) if _AFTER_ARTICLE.search(s[:m.start()]) else "", s)
+    # An underscore in a file name is a separator: "report_final_v3.pdf" is "report final v3 dot pdf" or "report
+    # underscore final underscore v3 dot pdf", so the spoken word is dropped, but only in a text that reads out a file
+    # name (a prompt that says "underscore" as a word keeps it). In an e-mail address "_" and "-" are part of the name
+    # ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do.
     has_email = any(_is_email(w) for w in s.split()) or bool(_EMAIL_SPOKEN.search(s))
+    file_context = file_context or bool(_EXTENSION_WORD.search(s)) or any(_FILE_END.search(w.rstrip(".,;:!?)]\"'")) for w in s.split())
     if not has_email:
-        s = re.sub(r"\bunderscores?\b", " ", s, flags=re.IGNORECASE)
+        # Dropped in a text that reads out a file name, and wherever it sits between two name parts ("sales underscore
+        # 2026"): a correct reading of "_" must not count as an insertion because the extension was misheard. Kept when it
+        # is a word of the sentence ("press the underscore key", "type an underscore").
+        s = re.sub(r"\bunderscores?\b",
+                   lambda m: " " if file_context or not _UNDERSCORE_WORD.search(s[:m.start()]) else m.group(0),
+                   s, flags=re.IGNORECASE)
 
     def token(m):
         word, tail = re.match(r"(.*?)([.,;:!?)\]\"']*)$", m.group(0)).groups()
