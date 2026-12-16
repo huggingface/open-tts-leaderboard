@@ -523,6 +523,9 @@ for target in "${TTFA_TARGETS[@]}"; do
         _sel=(-e "${label}" -e "${model_id}")
         [ -z "${engine}" ] && _sel+=(-e "${backend}")
         printf '%s\n' "${SELECT[@]}" | grep -qxF "${_sel[@]}" || continue
+    elif [[ "$backend" == audio8-llamacpp && "$TTFA_DEVICE" == cpu ]]; then
+        # Air falls behind real time on CPU. Keep CPU probes opt-in for diagnostics.
+        continue
     fi
     if [[ "$backend" == audio8-llamacpp && "$VOICE_CLONE:$TTFA_DEVICE" != false:cpu && "$VOICE_CLONE:$TTFA_DEVICE" != false:cuda:0 ]]; then
         echo "Skipping ${label}: requires the default voice and cpu or cuda:0." >&2
