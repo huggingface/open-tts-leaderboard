@@ -2,8 +2,9 @@
 
 Follows paradee/run_eval.py's serial generation and common manifest conventions.
 Downloads a pinned public Q8 checkpoint, or accepts an existing local checkpoint.
-Each checkpoint speaks one language and is evaluated with one ptts release (MODELS): the first six
-with 0.4.0, as they were published; the languages added later need the text rules of a newer one.
+Each checkpoint speaks one language and is evaluated with one ptts release (MODELS): English, Spanish
+and Portuguese with 0.4.0, as they were published; the rest with a newer one, for the text rules of
+the languages added later and for the newer German and French checkpoints.
 CPU completion timing is diagnostic, not official H200 RTFx.
 Voice cloning (`--voice_clone`) conditions each row on a precomputed voice file for its reference
 clip: the speaker encoder is not part of the released checkpoints. The files are pinned like the
@@ -47,8 +48,8 @@ MODELS = {
     "gradium/phonon-6.8m-en": ("en", "eaeeb489e98d5e6f22cff7cfd5c6d47ca3589b7f", "0.8.3"),
     "gradium/phonon-13.3m-en": ("en", "69ad221909af44d07c33103d381fa853b632d3d7", "0.8.3"),
     "gradium/phonon-4.5m-en-9voices": ("en", "36894c6cb669fb9ee6cd6c733a019f0263dd7962", "0.8.3"),
-    "gradium/phonon-40m-fr": ("fr", "d91086970206b88efd2c88ca971d0628b5968f0f", "0.4.0"),
-    "gradium/phonon-40m-de": ("de", "79cfc7b47fcfc0b666657b981eb366415023a862", "0.4.0"),
+    "gradium/phonon-40m-fr": ("fr", "313e09abe39ebe470160d58b6e9adfd59a0f3e6a", "0.8.3"),
+    "gradium/phonon-40m-de": ("de", "f373084f66f8921049f28700559cf54039e6ef31", "0.8.3"),
     "gradium/phonon-40m-es": ("es", "e5e052b26e31abd5918ade71d3135e69d51a66f8", "0.4.0"),
     "gradium/phonon-40m-pt": ("pt", "4cbfd742a1555d60eb5399c6d296e9f2e07389e9", "0.4.0"),
     "gradium/phonon-40m-ar": ("ar", "ca178996b704fe683460e475b7bdc4e409381382", "0.8.3"),
