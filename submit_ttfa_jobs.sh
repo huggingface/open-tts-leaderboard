@@ -247,6 +247,9 @@ TTFA_TARGETS=(
     "sanotts-heart|sanotts||ampixa/sanoTTS|--voice=heart --threads=1"
     "sanotts-amy|sanotts||ampixa/sanoTTS|--voice=amy --threads=1"
     "sanotts-heart-nano|sanotts||ampixa/sanoTTS|--voice=heart-nano --threads=1"
+    # NumPy CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh stealth-tts
+    # No Space: python:3.12 + pip install from stealth-tts/job_image.sh. Streams; --threads=1 as in the eval.
+    "stealth-tts|stealth-tts||shadow-line/stealth-tts|--threads=1"
     # ONNX Runtime CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh pawp-tts-1.5m
     # No Space: python:3.12-slim + pip install from pawp_tts/job_image.sh. Bounded-halo streaming runner,
     # first chunk 60 ms; --threads=1 as in the eval so TTFA is independent of host cores.
@@ -300,6 +303,7 @@ NO_CLONE_FLAG=(
     qwen3tts-fast
     scyllasband
     sanotts
+    stealth-tts
     supertonic
     suxin-light
     tiny-voca
