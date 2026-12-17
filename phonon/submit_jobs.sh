@@ -21,6 +21,9 @@ PHONON_THREADS="${PHONON_THREADS:-1}"
 PHONON_MODELS=(
     "gradium/phonon-31m-en en 0.4.0"
     "gradium/phonon-40m-en en 0.4.0"
+    "gradium/phonon-6.8m-en en 0.8.3"
+    "gradium/phonon-13.3m-en en 0.8.3"
+    "gradium/phonon-4.5m-en-9voices en 0.8.3"
     "gradium/phonon-40m-fr fr 0.8.3"
     "gradium/phonon-40m-de de 0.8.3"
     "gradium/phonon-40m-es es 0.4.0"
@@ -44,7 +47,12 @@ model_field() {
         [[ "${fields[0]}" != "$1" ]] || { echo "${fields[$2]}"; return; }
     done
 }
-supports_language() { [[ "$(model_field "$MODEL_ID" 1)" == "$1" ]]; }
+# Checkpoints whose voices are a condition (NAMED_VOICES in run_eval.py): fixed voice only.
+NAMED_VOICE_MODELS=" gradium/phonon-4.5m-en-9voices "
+supports_language() {
+    [[ "$(model_field "$MODEL_ID" 1)" == "$1" ]] \
+        && [[ "$CLONE" != true || "$NAMED_VOICE_MODELS" != *" $MODEL_ID "* ]]
+}
 
 generate_stage() {
     local revision="${PHONON_SEED_DATASET_REVISION:-}" runner command

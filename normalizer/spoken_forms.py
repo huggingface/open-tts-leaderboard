@@ -23,12 +23,17 @@ from functools import lru_cache
 # which are also words or too short to tell apart.
 #
 # Each unit is read the way the references use it. Short abbreviations can mean something else in other text: in
-# technical writing "50m", "2h" and "30s" are often 50 minutes, 2 hours and 30 seconds. English has no one-letter unit
-# here, so those stay as written; German and Spanish "m" after a number is read as metres, as in the references
-# ("30 m", "100 m a 250 m"), and would be wrong where it means minutes. A rule for such units needs the context.
+# technical writing "50m", "2h" and "30s" are often 50 minutes, 2 hours and 30 seconds. German and Spanish "m" after a
+# number is read as metres, as in the references ("30 m", "100 m a 250 m"), and would be wrong where it means minutes.
+# English "m" is read as metres only after a space, as every English reference writes it ("3.5 m by 4.2 m", "8,849 m
+# high"); "50m", "2h" and "30s" stay as written. A rule for those needs the context.
 UNITS = {
     "en": {"km": "kilometers", "km/h": "kilometers per hour", "kph": "kilometers per hour",
-           "mph": "miles per hour", "°C": "degrees celsius"},
+           "mph": "miles per hour", "°C": "degrees celsius",
+           "m": "meters", "m²": "square meters", "cm": "centimeters", "mm": "millimeters", "kg": "kilograms",
+           "mg": "milligrams", "ml": "milliliters", "mL": "milliliters", "L": "liters", "ha": "hectares", "hp": "horsepower",
+           "kWh": "kilowatt hours", "mAh": "milliamp hours", "GB": "gigabytes", "MB": "megabytes",
+           "tsp": "teaspoons", "min": "minutes"},
     "de": {"%": "prozent", "kg": "kilogramm", "m": "meter", "km/h": "kilometer pro stunde",
            "m/s": "meter pro sekunde", "MPH": "meilen pro stunde", "mph": "meilen pro stunde",
            "°C": "grad celsius", "cm": "zentimeter", "mm": "millimeter", "ml": "milliliter", "l": "liter",
@@ -52,11 +57,31 @@ UNITS = {
     "el": {"%": "τοις εκατό"},
     "ru": {"%": "процентов", "км/ч": "километров в час", "миль/ч": "миль в час", "кв. км": "квадратных километров"},
 }
-DIGIT_ONLY = {"m", "mi"}
+DIGIT_ONLY = {"m", "mi", "L", "ha", "hp", "min"}
+# English one-letter units are expanded only when a space separates them from the number ("3.5 m", "1.5 L"); "50m"
+# stays as written.
+ENGLISH_SPACED = {"m", "L"}
 
 # Abbreviations, as regular expressions over the raw text (the forms in the references, and the other ways the ASR
 # writes the same abbreviation: a space or a dot left out, another case), with their spoken form.
 ABBREVIATIONS = {
+    # Abbreviations that are not said as written. ("max.", "approx." and "ref." are also said as written, so they
+    # keep their written form and the full word is folded to it, see VARIANTS.)
+    # "St." after a street name and before no other name is "street" ("Main St."); before a name it stays "saint"
+    # ("St. James"). "Wed.", "Sat." and "Sun." are also words ("the Sun."), so they are days only before a date, a time
+    # or a range. "No." before a number is "number" (and "number" before a number is then dropped like "#",
+    # see fold_spoken_forms). "Mon.-Fri." is a day range.
+    "en": [(r"(?i:dept)\.", "department"),
+           (r"Est\.(?=\s*(?:in\s+)?\d{4})", "established"), (r"Est\.", "estimated"), (r"(?i:fig)\.(?=\s*\d)", "figure"), (r"(?i:vol)\.(?=\s*\d)", "volume"),
+           (r"Sgt\.", "sergeant"), (r"Mt\.(?=\s+[A-Z])", "mount"), (r"fl\.(?!\s*oz)", "floor"),
+           (r"St\.(?=\s*$|\s+[a-z]|[,;:!?])", "street"), (r"Ave\.", "avenue"), (r"Rd\.", "road"),
+           (r"Blvd\.", "boulevard"), (r"Ln\.", "lane"),
+           (r"Mon\.?\s?[-–]\s?Fri\.?", "monday to friday"), (r"Mon\.", "monday"), (r"Tue\.", "tuesday"),
+           (r"Wed\.(?=\s*[-–,]|\s+\d)", "wednesday"), (r"Thu\.", "thursday"), (r"Fri\.", "friday"), (r"Sat\.(?=\s*[-–,]|\s+\d)", "saturday"),
+           (r"Sun\.(?=\s*[-–,]|\s+\d)", "sunday"), (r"(?i:ref)\.\s*(?i:no)\.", "ref number"), (r"\bNo\.(?=\s*\d)", "number"),
+           (r"(?<!\bis )(?<!\bwas )(?<!\bsay )(?<!\bsaid )(?<!\bsays )(?<!\banswer )(?<!\bjust )(?<!\bmeans )(?<!\bor )(?<!\bnot )(?<!\band )"
+            r"(?<![.!?] )(?<!^)\bno\.(?=\s*\d)", "number"),
+           (r"etc\.", "et cetera")],
     "de": [(r"z\.\s*B\.", "zum beispiel"), (r"bzw\.", "beziehungsweise"), (r"etc\.", "et cetera"),
            (r"Dr\.", "doktor"), (r"St\.?(?=\s+[A-Z])", "sankt"),
            (r"Abb\.", "abbildung"), (r"usw\.", "und so weiter"), (r"Nr\.", "nummer"), (r"Str\.", "straße"),
@@ -76,7 +101,16 @@ ABBREVIATIONS = {
 # Other spellings of the spoken forms above, as the ASR wrote them (after normalization), folded on both sides.
 VARIANTS = {
     # "degrees C" is a common English reading of "°C".
-    "en": {"kilometers an hour": "kilometers per hour", "miles an hour": "miles per hour", "degrees c": "degrees celsius"},
+    "en": {"kilometers an hour": "kilometers per hour", "miles an hour": "miles per hour", "degrees c": "degrees celsius",
+           # units read in the singular ("1 kilogram"); fold to the plural form the expansion uses.
+           "meter": "meters", "centimeter": "centimeters", "millimeter": "millimeters", "kilogram": "kilograms",
+           "milligram": "milligrams", "milliliter": "milliliters", "liter": "liters", "hectare": "hectares",
+           "kilowatt hour": "kilowatt hours", "milliamp hour": "milliamp hours", "milliampere hours": "milliamp hours",
+           "milliampere hour": "milliamp hours", "gigabyte": "gigabytes", "megabyte": "megabytes", "teaspoon": "teaspoons", "minute": "minutes",
+           # clipped forms that are also said as written ("the max load", "approx twenty minutes", "the ref number").
+           "maximum": "max", "approximately": "approx", "reference": "ref",
+           # the "-" of an e-mail address, read "dash" or "hyphen".
+           "hyphen": "dash"},
     "de": {"kilo": "kilogramm", "metern": "meter", "saint": "sankt",
            # math operators: the "oder" is often dropped in the comparison readings.
            "größer gleich": "größer oder gleich", "kleiner gleich": "kleiner oder gleich"},
@@ -189,6 +223,22 @@ def expand_written_forms(text: str, lang: str) -> str:
             last = number.strip().lower().split("-")[-1]   # "sixty-four"
             if not number[0].isdigit() and (written in DIGIT_ONLY or last not in number_words(lang)):
                 return m.group(0)
+            if lang == "en" and written == "mm" and not number[0].isdigit():
+                return m.group(0)   # "two mm three" is a filler
+            if lang == "en" and written in ENGLISH_SPACED and not re.match(r".*\d\s", m.group(0)):
+                return m.group(0)   # "50m" (often 50 minutes) stays; "3.5 m" is metres
+            if lang == "en" and written == "m" and re.search(r"[$£€]\s?[\d.,]*$", m.string[:m.start()] + number):
+                return m.group(0)   # "$3.2 m" is million
+            if lang == "en" and written == "m" and re.match(
+                    r"\s*(?:people|users|views|subscribers|customers|downloads|visitors|viewers|followers|residents|"
+                    r"inhabitants|copies|units|votes|dollars|euros|pounds)\b", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "8 m people" is million
+            if lang == "en" and written == "L" and re.search(r"\bsize\s+[\d.]*$", m.string[:m.start()], re.IGNORECASE):
+                return m.group(0)   # "size 10 L" is a size
+            if lang == "en" and written == "ha" and re.match(r"\s*ha\b", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "ha ha" is laughter
+            if lang == "en" and written == "min" and re.match(r"\.?\s*(?:order|purchase|spend|deposit|charge)", m.string[m.end():], re.IGNORECASE):
+                return m.group(0)   # "5 min order" is a minimum
             return f"{number} {units[written]} "
 
         text = unit_re.sub(unit, text)
@@ -215,6 +265,15 @@ def fold_spoken_forms(text: str, lang: str) -> str:
             if re.match(r"^\+\d", w) and not (i and _is_number(words[i - 1], lang)):
                 words[i] = w[1:]
         text = " ".join(words)
+        # A range read "three through seven" is "three to seven" (see expand_ranges); "three quarter(s)" one form.
+        text = re.sub(r"(?<=\d) (?:through|till|until) (?=\d)", " to ", text)
+        text = re.sub(r"(?<=\d) quarters\b", " quarter", text)
+        # "<" and ">" are stripped too ("Values > 50" is "values 50"); a reading that voices the sign ("values greater
+        # than fifty") is folded to the same form, like the "+" sign above. "or equal to" keeps "≥"/"≤" apart.
+        text = re.sub(r"\b(?:greater|less) than (?=[+-]?\d)", "", text)
+        # "#" is stripped with the other symbols, so "Ticket #4471" is "ticket 4471"; a reading of the sign as
+        # "number" ("ticket number 4471", also "No. 5") is dropped the same way.
+        text = re.sub(r"\bnumber (?=\d|one\b|[a-z]\d)", "", text)
     elif lang in PLUS_WORDS:
         words = text.split()
         text = " ".join(

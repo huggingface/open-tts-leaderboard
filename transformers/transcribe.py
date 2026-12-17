@@ -30,15 +30,20 @@ ZTTS2_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar",
 # so the same ASR scores a given language wherever it appears. The remaining ZTTS2 languages go to
 # Whisper. Keeping Qwen3 on exactly the languages our other panels use avoids silently mixing two
 # ASR systems' per-language accuracy, at the cost of diverging from ZTTS2-Eval's published panels.
-ZTTS2_QWEN_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar", "hi", "tr", "pl",
+ZTTS2_QWEN_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar", "hi", "tr",
                     "id", "th", "nl", "vi", "cs", "fi", "el", "ro", "fa"}
 # Pass the language hint for every ZTTS2 Qwen3-routed language — matches how the leaderboard
 # profile invokes Qwen3-ASR for CV3 / MiniMax / Neyshekar (`language = args.asr_language or None`),
 # so the same (language, ASR, hint) triple scores a given language wherever it appears here.
 ZTTS2_QWEN_HINT_LANGS = ZTTS2_QWEN_LANGS
 ZTTS2_QWEN_MODEL = ("Qwen/Qwen3-ASR-1.7B-hf", "bcd2b5b7f32b480ab5790554cfa8347f246a14f3")
-ZTTS2_WHISPER_MODEL = ("openai/whisper-large-v3", "06f233fe06e710322aca913c1bc4249a0d71fce1")
-ZTTS2_WHISPER_CODE = {"fil": "tl", "nb": "no"}                    # else the code itself
+WHISPER_MODEL = ("openai/whisper-large-v3", "06f233fe06e710322aca913c1bc4249a0d71fce1")
+# Languages Whisper-large-v3 transcribes in every profile, mapped to Whisper's language code. Polish is here because
+# Qwen3-ASR misrecognizes Polish speech far more often: FLEURS test (758 clips), this repo's normalizer and scoring,
+# Qwen3-ASR 11.80% WER, Whisper 4.25%; Qwen3-ASR's report gives 12.54% (arXiv 2601.21337, A.2). ZTTS2-Eval also scores
+# Polish with Whisper. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their
+# code unchanged.
+WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no"}
 # Whisper's 448-token decoder window minus its 4 prompt tokens (ZTTS2's vLLM greedy pass is uncapped).
 ZTTS2_MAX_NEW_TOKENS = 444
 # Repetition-loop guard: a transcript of >= 60 UTF-8 bytes compressing > 2.4x is re-decoded with this.
@@ -89,10 +94,10 @@ def main(args):
         return
 
     # ── ASR model ─────────────────────────────────────────────────────────────
-    whisper = ztts2 and args.asr_language not in ZTTS2_QWEN_LANGS
+    whisper = args.asr_language in WHISPER_LANGS or (ztts2 and args.asr_language not in ZTTS2_QWEN_LANGS)
     backend = "whisper" if whisper else "qwen"
     if whisper:
-        model_id, revision = ZTTS2_WHISPER_MODEL
+        model_id, revision = WHISPER_MODEL
     elif ztts2:
         model_id, revision = ZTTS2_QWEN_MODEL
     else:
@@ -109,7 +114,7 @@ def main(args):
         asr_sr = asr_processor.feature_extractor.sampling_rate
 
     if whisper:
-        language = ZTTS2_WHISPER_CODE.get(args.asr_language, args.asr_language)
+        language = WHISPER_LANGS.get(args.asr_language, args.asr_language)
     elif ztts2:
         language = args.asr_language if args.asr_language in ZTTS2_QWEN_HINT_LANGS else None
     else:

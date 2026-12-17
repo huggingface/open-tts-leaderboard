@@ -45,6 +45,9 @@ from run_eval_utils import (
 MODELS = {
     "gradium/phonon-31m-en": ("en", "92741c5b07d085ff840e26fea8ce43110b87852f", "0.4.0"),
     "gradium/phonon-40m-en": ("en", "bc7e8ae7e543a7a3e4604753e42fbda76ddf0781", "0.4.0"),
+    "gradium/phonon-6.8m-en": ("en", "eaeeb489e98d5e6f22cff7cfd5c6d47ca3589b7f", "0.8.3"),
+    "gradium/phonon-13.3m-en": ("en", "69ad221909af44d07c33103d381fa853b632d3d7", "0.8.3"),
+    "gradium/phonon-4.5m-en-9voices": ("en", "36894c6cb669fb9ee6cd6c733a019f0263dd7962", "0.8.3"),
     "gradium/phonon-40m-fr": ("fr", "313e09abe39ebe470160d58b6e9adfd59a0f3e6a", "0.8.3"),
     "gradium/phonon-40m-de": ("de", "f373084f66f8921049f28700559cf54039e6ef31", "0.8.3"),
     "gradium/phonon-40m-es": ("es", "e5e052b26e31abd5918ade71d3135e69d51a66f8", "0.4.0"),
@@ -68,6 +71,17 @@ UNLISTED_RUNTIME = "0.4.0"
 def model_language_and_runtime(model_id):
     language, _, runtime = MODELS.get(model_id, (None, None, UNLISTED_RUNTIME))
     return language, runtime
+
+# Checkpoints without a voice file: their built-in voices are values of a `voice_name` condition,
+# and the fixed-voice runs use this one. They cannot clone.
+NAMED_VOICES = {
+    "gradium/phonon-4.5m-en-9voices": "4rdlkbxRv4m3UQTW.ba7a5a45@300",
+}
+
+
+def preset_voice(args):
+    """The voice passed to ptts: none for a named-voice checkpoint, whose voice is a condition."""
+    return None if args.model_id in NAMED_VOICES else args.voice
 
 # Voice cloning: voices/<SHA-256 of a reference clip>.safetensors holds that clip's speaker latents,
 # and index.json maps "<dataset>/<config>/<split>" to {row id: SHA-256}.
@@ -214,7 +228,7 @@ def load_tts(args, checkpoint, distribution, sample_rate, *, verify_native=False
     ptts.set_num_threads(args.threads)
     if ptts.get_num_threads() != args.threads:
         raise ValueError("Runtime did not retain the requested thread count.")
-    tts = ptts.TTS(model=str(checkpoint), device="cpu", quant="q8_0", voice=args.voice,
+    tts = ptts.TTS(model=str(checkpoint), device="cpu", quant="q8_0", voice=preset_voice(args),
                    temperature=args.temperature, seed=args.seed, cfg_coef=None,
                    eos_threshold=args.eos_threshold, lang=args.split, rewrites=args.rewrites,
                    conditions=args.conditions)
@@ -365,7 +379,7 @@ def run_ttfa(args, checkpoint, distribution, hashes, runtime_hashes, quality_roo
     tts = load_tts(args, checkpoint, distribution, 24000, verify_native=True)
 
     def generate(job):
-        audio = tts.synth(job["text"], voice=args.voice, temperature=args.temperature,
+        audio = tts.synth(job["text"], voice=preset_voice(args), temperature=args.temperature,
                           seed=args.seed, cfg_coef=None)
         view = memoryview(audio)
         if ((view.ndim, view.itemsize, view.format) not in ((1, 4, "f"), (1, 4, "=f"))
@@ -376,7 +390,7 @@ def run_ttfa(args, checkpoint, distribution, hashes, runtime_hashes, quality_roo
 
     def generate_stream(job, early_stop):
         samples, first = 0, None
-        with tts.stream(job["text"], voice=args.voice, temperature=args.temperature,
+        with tts.stream(job["text"], voice=preset_voice(args), temperature=args.temperature,
                         seed=args.seed, cfg_coef=None) as stream:
             if stream.sample_rate != 24000:
                 raise ValueError("Expected 24 kHz streaming audio.")
@@ -435,6 +449,10 @@ def main(args):
     if args.voice_clone and (args.ttfa_probe or args.voice != "default"):
         raise ValueError("Voice cloning replaces the preset voice and has no TTFA path.")
     language, runtime = model_language_and_runtime(args.model_id)
+    if args.model_id in NAMED_VOICES:
+        if args.voice_clone or args.voice != "default":
+            raise ValueError(f"{args.model_id} speaks its named voices only.")
+        args.conditions = {"voice_name": NAMED_VOICES[args.model_id], **args.conditions}
     if args.device != "cpu":
         raise ValueError("This q8_0 path runs on CPU only.")
     if args.split not in ((language,) if language else UNLISTED_LANGUAGES):
@@ -481,7 +499,7 @@ def main(args):
     if not checkpoint.is_dir():
         raise ValueError("Checkpoint must be an existing local directory.")
     voice_file = "default-voice.safetensors" if args.voice == "default" else f"voices/{args.voice}.safetensors"
-    names = ("config.json", "tokenizer.json", "model.q8.gguf", voice_file)
+    names = ("config.json", "tokenizer.json", "model.q8.gguf") + ((voice_file,) if preset_voice(args) else ())
     hashes = {name: file_hash(checkpoint / name) for name in names}
     config = json.loads((checkpoint / "config.json").read_text())
     mimi = config["mimi"]
@@ -619,7 +637,7 @@ def main(args):
     def voice_for(relative):
         """The preset voice, or this row's reference voice (registered on first use, untimed)."""
         if not clone:
-            return args.voice
+            return preset_voice(args)
         key = prompts[relative][2]
         if key not in registered:
             tts.add_voice(key, str(clone.root / "voices" / f"{key}.safetensors"))

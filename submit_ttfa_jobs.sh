@@ -86,7 +86,7 @@ esac
 PHONON_SELECTED=false
 for selected in "$@"; do
     case "$selected" in
-        phonon|phonon-31m-en|phonon-40m-en|gradium/phonon-31m-en|gradium/phonon-40m-en) PHONON_SELECTED=true ;;
+        phonon|phonon-31m-en|phonon-40m-en|phonon-4.5m-en-9voices|phonon-6.8m-en|phonon-13.3m-en|gradium/phonon-31m-en|gradium/phonon-40m-en|gradium/phonon-4.5m-en-9voices|gradium/phonon-6.8m-en|gradium/phonon-13.3m-en) PHONON_SELECTED=true ;;
     esac
 done
 PHONON_TTFA_MODE="${PHONON_TTFA_MODE:-streaming}"
@@ -124,6 +124,8 @@ TTFA_INJECT="$(inject_cmd_gz "${REPO_ROOT}/scripts/ttfa_probe.py" /app/scripts/t
 # by its submit_jobs.sh) gives the public registry image (GEN_IMAGE) and the pip install run at job
 # start (gen_setup <device>), so the probe measures the same install as the eval.
 TTFA_TARGETS=(
+    # Edge0 F32 streaming runtime, separate from audio.cpp Preview and the Audio8 batch backend.
+    "audio8-air|audio8-llamacpp||Edge0/Audio8-TTS-Realistic-Air||llamacpp"
     "breeze-tts|breeze-tts|bezzam/evals-breeze|BreezeBlue/Breeze-TTS-2|--language=${TTFA_LANG} --fast_all"
     "chatterbox|chatterbox|bezzam/evals-chatterbox|ResembleAI/chatterbox|--language=${TTFA_LANG}"
     "cosyvoice3|cosyvoice3|bezzam/evals-cosy|FunAudioLLM/Fun-CosyVoice3-0.5B-2512|--llm_checkpoint=llm.rl.pt"
@@ -272,6 +274,9 @@ if ${PHONON_SELECTED}; then
     TTFA_TARGETS+=(
         "phonon-31m-en|phonon|${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}|gradium/phonon-31m-en||"
         "phonon-40m-en|phonon|${PHONON_SPACE:-Steveeeeeeen/evals-phonon-040}|gradium/phonon-40m-en||"
+        "phonon-4.5m-en-9voices|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-4.5m-en-9voices||"
+        "phonon-6.8m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-6.8m-en||"
+        "phonon-13.3m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-13.3m-en||"
     )
 fi
 
@@ -521,6 +526,14 @@ for target in "${TTFA_TARGETS[@]}"; do
         _sel=(-e "${label}" -e "${model_id}")
         [ -z "${engine}" ] && _sel+=(-e "${backend}")
         printf '%s\n' "${SELECT[@]}" | grep -qxF "${_sel[@]}" || continue
+    elif [[ "$backend" == audio8-llamacpp && "$TTFA_DEVICE" == cpu ]]; then
+        # Air falls behind real time on CPU. Keep CPU probes opt-in for diagnostics.
+        continue
+    fi
+    if [[ "$backend" == audio8-llamacpp && "$VOICE_CLONE:$TTFA_DEVICE" != false:cpu && "$VOICE_CLONE:$TTFA_DEVICE" != false:cuda:0 ]]; then
+        echo "Skipping ${label}: requires the default voice and cpu or cuda:0." >&2
+        [[ ${#SELECT[@]} -eq 0 ]] || exit 1
+        continue
     fi
     if [ ! -f "${REPO_ROOT}/${backend}/run_eval.py" ]; then
         echo "ERROR: target '${label}' names backend dir '${backend}', but" >&2
