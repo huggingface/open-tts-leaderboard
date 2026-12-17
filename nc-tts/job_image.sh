@@ -1,5 +1,5 @@
-# Stage-1 environment for the NC-TTS backend, sourced by nc-tts/submit_jobs.sh (eval) and
-# submit_ttfa_jobs.sh (TTFA probe). Defines GEN_IMAGE and gen_setup.
+# Stage-1 environment for the NC-TTS backend, sourced by nc-tts/submit_jobs.sh. Defines GEN_IMAGE and
+# gen_setup.
 #
 # No Docker Space needed: runs on the public PyTorch image (CUDA 12.8 / Python 3.11) and
 # pip-installs the lightweight runtime deps plus neural-concat-tts (--no-deps, pinned to a

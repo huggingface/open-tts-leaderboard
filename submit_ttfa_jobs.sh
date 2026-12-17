@@ -157,9 +157,6 @@ TTFA_TARGETS=(
     # decodes the first latent patch as soon as it is sampled (ming-tts/run_eval.py).
     "ming-tts|ming-tts|bezzam/evals-ming-tts|inclusionAI/Ming-3.0-tts-0.5B|"
     "moss-tts|moss-tts|bezzam/evals-moss|OpenMOSS-Team/MOSS-TTS|"
-    # No Space: public PyTorch image + pip install from nc-tts/job_image.sh (whole-utterance).
-    "nc-tts|nc-tts||karlhajal/neural-concat-tts|"
-    "nc-tts-compact|nc-tts||karlhajal/neural-concat-tts|--preset=compact"
     "neutts-nano|neutts-nano|bezzam/evals-neutts|neuphonic/neutts-nano|"
     # Same image, quantized backbone. NeuTTS only streams on the gguf path; the torch target above
     # is whole-utterance and is what the leaderboard's WER/RTFx are measured on.
@@ -288,7 +285,6 @@ NO_CLONE_FLAG=(
     lfm3-audio
     magpie-tts
     nano-edge-tts
-    nc-tts
     paradee
     paradee-v1.3
     pawp_tts

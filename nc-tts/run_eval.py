@@ -65,7 +65,7 @@ def main(args: argparse.Namespace) -> None:
     )
     # Prevent CPU OpenMP thread oversubscription inside the tiny CPU ProsodyPredictor when
     # multiple worker threads run Viterbi unit selection in parallel alongside GPU inference.
-    if is_cuda and max_workers > 1 and args.ttfa_probe == 0:
+    if is_cuda and max_workers > 1:
         torch.set_num_threads(1)
 
     synth = NeuralConcatSynthesizer.from_pretrained(
@@ -99,24 +99,6 @@ def main(args: argparse.Namespace) -> None:
             return np.zeros(SAMPLING_RATE // 10, dtype=np.float32)
         return wav
 
-    def synth_one(text: str) -> tuple[np.ndarray, float]:
-        if is_cuda:
-            torch.cuda.synchronize()
-        start = time.perf_counter()
-        out = synth.synthesize_detailed(
-            text or "",
-            target_speaker_feats=self_pool,
-            use_knn_vc=True,
-            context_window=args.context_window,
-        )
-        if is_cuda:
-            torch.cuda.synchronize()
-        elapsed = time.perf_counter() - start
-        audio = np.clip(out.audio, -1.0, 1.0).astype(np.float32)
-        if audio.size == 0:
-            audio = np.zeros(SAMPLING_RATE // 10, dtype=np.float32)
-        return audio, elapsed
-
     mode_suffix = "" if args.preset == DEFAULT_PRESET else f"_{args.preset}"
     paths = output_paths(args, mode_suffix)
     model_dir = paths.model_dir
@@ -124,33 +106,6 @@ def main(args: argparse.Namespace) -> None:
     manifest_path = paths.manifest_path
 
     dataset = load_tts_dataset(args)
-
-    # TTFA probe: batch size 1 per-request latency (non-streaming -> `first` is None).
-    if args.ttfa_probe != 0:
-        from ttfa_probe import run_probe, sample_indices
-
-        run_probe(
-            lambda job: (synth_one(job["text"])[0], SAMPLING_RATE, None),
-            [
-                {"text": dataset[i][args.text_column]}
-                for i in sample_indices(args.ttfa_probe, len(dataset))
-            ],
-            model_id=args.model_id,
-            dataset_path=args.dataset_path,
-            dataset_config=args.dataset,
-            split=args.split,
-            out_dir=model_dir,
-            mode_suffix=mode_suffix,
-            n=args.ttfa_probe,
-            extra={
-                "device": device,
-                "preset": args.preset,
-                "voice": voice,
-                "vocoder": vocoder,
-                "seed": args.seed,
-            },
-        )
-        return
 
     executor = ThreadPoolExecutor(max_workers=max_workers) if max_workers > 1 else None
 
