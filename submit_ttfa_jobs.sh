@@ -124,6 +124,8 @@ TTFA_INJECT="$(inject_cmd_gz "${REPO_ROOT}/scripts/ttfa_probe.py" /app/scripts/t
 # by its submit_jobs.sh) gives the public registry image (GEN_IMAGE) and the pip install run at job
 # start (gen_setup <device>), so the probe measures the same install as the eval.
 TTFA_TARGETS=(
+    # Edge0 F32 streaming runtime, separate from audio.cpp Preview and the Audio8 batch backend.
+    "audio8-air|audio8-llamacpp||Edge0/Audio8-TTS-Realistic-Air||llamacpp"
     "breeze-tts|breeze-tts|bezzam/evals-breeze|BreezeBlue/Breeze-TTS-2|--language=${TTFA_LANG} --fast_all"
     "chatterbox|chatterbox|bezzam/evals-chatterbox|ResembleAI/chatterbox|--language=${TTFA_LANG}"
     "cosyvoice3|cosyvoice3|bezzam/evals-cosy|FunAudioLLM/Fun-CosyVoice3-0.5B-2512|--llm_checkpoint=llm.rl.pt"
@@ -524,6 +526,14 @@ for target in "${TTFA_TARGETS[@]}"; do
         _sel=(-e "${label}" -e "${model_id}")
         [ -z "${engine}" ] && _sel+=(-e "${backend}")
         printf '%s\n' "${SELECT[@]}" | grep -qxF "${_sel[@]}" || continue
+    elif [[ "$backend" == audio8-llamacpp && "$TTFA_DEVICE" == cpu ]]; then
+        # Air falls behind real time on CPU. Keep CPU probes opt-in for diagnostics.
+        continue
+    fi
+    if [[ "$backend" == audio8-llamacpp && "$VOICE_CLONE:$TTFA_DEVICE" != false:cpu && "$VOICE_CLONE:$TTFA_DEVICE" != false:cuda:0 ]]; then
+        echo "Skipping ${label}: requires the default voice and cpu or cuda:0." >&2
+        [[ ${#SELECT[@]} -eq 0 ]] || exit 1
+        continue
     fi
     if [ ! -f "${REPO_ROOT}/${backend}/run_eval.py" ]; then
         echo "ERROR: target '${label}' names backend dir '${backend}', but" >&2
