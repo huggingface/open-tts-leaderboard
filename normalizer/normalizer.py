@@ -154,6 +154,7 @@ class EnglishNumberNormalizer:
             "third": (3, "rd"),
             "fifth": (5, "th"),
             "twelfth": (12, "th"),
+            "ninth": (9, "th"),  # "nine" + "th" below would be "nineth"
             **{
                 name + ("h" if name.endswith("t") else "th"): (value, "th")
                 for name, value in self.ones.items()
