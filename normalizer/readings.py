@@ -28,6 +28,7 @@ MONTHS = {
     "pt": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(),
     "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split(),
 }
+RANGE_WORD = {"fr": "à", "es": "a", "pt": "a", "de": "bis"}
 MINUS_WORD = {"fr": "moins", "es": "menos", "pt": "menos", "de": "minus"}
 # Currency sign -> (its name, its cents). The sign may stand before or after the amount.
 CURRENCIES = {
@@ -137,7 +138,43 @@ def _temperatures(text, lang, _):
         yield m.start(), m.end(), readings + ([f"{number} grados centígrados"] if lang == "es" else [])
 
 
-_ITEMS = (_dates, _amounts, _temperatures)
+def _ranges(text, lang, _):
+    if lang == "en":
+        return
+    side = r"\d+(?:[.,:]\d+|\s?h(?:\d\d)?)?"
+    for m in re.finditer(rf"(?<![\w.,:/#-])({side})\s?[-–]\s?({side})(?![\w:/-]|[.,]\d)", text):
+        low, high = (float(re.sub(r"\D+", ".", s).rstrip(".")) for s in m.groups())
+        if low < high and not re.match(r"0\d", m[1]) and not re.match(r"0\d{2}", m[2]):  # "2026-0417" is a code
+            yield m.start(), m.end(), [f"{m[1]} {RANGE_WORD[lang]} {m[2]}"]
+
+
+def _times(text, lang, _):
+    if lang == "en":
+        return
+    for m in re.finditer(r"(?<![\w.,:-])([01]?\d|2[0-4])(?::|\s?h\s?|\.(?=\d\d\sUhr))([0-5]\d)?(?![\w:]|[.,]\d)(\sUhr\b)?", text):
+        hour, minute = str(int(m[1])), int(m[2] or 0)
+        if not m[2] and "h" not in m[0]:
+            continue
+        hours = {"fr": ["heures"], "es": ["horas"], "pt": ["horas"], "de": ["Uhr"]}[lang]
+        if minute == 0:
+            yield m.start(), m.end(), [hour, f"{hour} {hours[0]}"]
+            continue
+        if lang in ("fr", "de"):
+            readings = [f"{hour} {hours[0]} {minute}"]
+            if lang == "fr" and minute == 30:
+                readings.append(f"{hour} heures et demie")
+        else:
+            conjunction = "y" if lang == "es" else "e"
+            readings = [f"{hour} {h}{conjunction} {minute}{end}" for h in ("", "horas ") for end in ("", " minutos")]
+            if minute == 30:
+                readings.append(f"{hour} {conjunction} {'media' if lang == 'es' else 'meia'}")
+            if minute == 15 and lang == "es":
+                readings.append(f"{hour} y cuarto")
+        yield m.start(), m.end(), readings
+
+
+# In this order: a range of times is split into its times before they are read.
+_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times)
 
 
 def closest_reference(reference: str, transcript: str, lang: str, errors: Callable[[str, str], int]) -> str:
