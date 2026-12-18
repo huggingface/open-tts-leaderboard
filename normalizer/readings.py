@@ -20,6 +20,8 @@ from functools import lru_cache
 
 import num2words
 
+from normalizer.times_ordinals import roman_to_int
+
 LANGUAGES = ("en", "fr", "es", "pt", "de")
 
 MONTHS = {
@@ -30,6 +32,8 @@ MONTHS = {
 }
 RANGE_WORD = {"fr": "à", "es": "a", "pt": "a", "de": "bis"}
 MINUS_WORD = {"fr": "moins", "es": "menos", "pt": "menos", "de": "minus"}
+NUMBER_SIGN = {"fr": ["numéro", "hashtag"], "es": ["número", "almohadilla", "hashtag"], "pt": ["número", "hashtag"],
+               "de": ["Nummer", "Hashtag"]}
 # Currency sign -> (its name, its cents). The sign may stand before or after the amount.
 CURRENCIES = {
     "fr": {"€": ("euros", "centimes"), "$": ("dollars", "cents"), "£": ("livres", "pence")},
@@ -173,8 +177,29 @@ def _times(text, lang, _):
         yield m.start(), m.end(), readings
 
 
+def _ordinals(text, lang, _):
+    if lang in ("es", "pt"):
+        for m in re.finditer(r"(?<![\w.,])(\d{1,3})\.?(?:[ºª]|er\b)", text):
+            yield m.start(), m.end(), _ordinal(int(m[1]), lang)
+    if lang == "de":
+        for m in re.finditer(r"(?<![\w.,])(\d{1,3})\.(?=\s[^\W\d])", text):
+            yield m.start(), m.end(), _ordinal(int(m[1]), "de")
+    if lang != "en":
+        for m in re.finditer(r"(?<![\w-])([IVX]{2,6})(\.?)(?![\w-])", text):  # "chapitre IV", "Heinrich VIII."
+            value = roman_to_int(m[1])
+            royal = [f"{article} {o}" for article in ("der", "die", "dem", "den") for o in _ordinal(value, "de")] if lang == "de" else []
+            yield m.start(), m.end(), [str(value), *royal]
+
+
+def _number_signs(text, lang, _):
+    if lang == "en":
+        return
+    for m in re.finditer(r"#\s?(?=\w)|(?<!\w)[Nn]\.?\s?[º°]\s?(?=\w)", text):
+        yield m.start(), m.end(), [f"{word} " for word in NUMBER_SIGN[lang]]
+
+
 # In this order: a range of times is split into its times before they are read.
-_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times)
+_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times, _ordinals, _number_signs)
 
 
 def closest_reference(reference: str, transcript: str, lang: str, errors: Callable[[str, str], int]) -> str:
