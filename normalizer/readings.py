@@ -41,6 +41,8 @@ SYMBOL_NAMES = {
     "pt": {".": ["ponto"], "@": ["arroba"], "-": ["hífen", "traço"], "_": ["underline", "underscore", "sublinhado"], "/": ["barra"]},
     "de": {".": ["Punkt"], "@": ["at", "ät"], "-": ["Bindestrich", "Strich"], "_": ["Unterstrich"], "/": ["Schrägstrich", "Slash"]},
 }
+DASH_WORDS = {"dash", "hyphen", "tiret", "guion", "guión", "hífen", "hifen", "traço", "bindestrich", "strich"}
+PLUS_WORDS = {"plus", "más", "mas", "mais"}
 # Currency sign -> (its name, its cents). The sign may stand before or after the amount.
 CURRENCIES = {
     "fr": {"€": ("euros", "centimes"), "$": ("dollars", "cents"), "£": ("livres", "pence")},
@@ -58,6 +60,15 @@ SCALES = {
     "pt": {"M": "milhões de ", "mi": "milhões de ", "bi": "bilhões de ", "mil": "mil "},
     "de": {"Mio.": "Millionen ", "Mrd.": "Milliarden ", "M": "Millionen "},
 }
+
+
+@lru_cache(maxsize=None)
+def _number_phrases(lang):
+    """(pattern of the numbers 0-999 in words, longest first; phrase -> digits)."""
+    digits = {re.sub(r"[\s-]+", " ", num2words.num2words(n, lang=lang)): str(n) for n in range(1000)}
+    digits.update({"en": {"oh": "0", "o": "0"}, "de": {"zwo": "2"}, "pt": {"meia": "6"}}.get(lang, {}))
+    phrases = sorted(digits, key=len, reverse=True)
+    return "|".join(re.escape(p).replace(r"\ ", r"[\s-]+") for p in phrases), digits
 
 
 @lru_cache(maxsize=None)
@@ -227,8 +238,54 @@ def _addresses(text, lang, transcript):
         yield m.start(), m.end(), [address, spoken, re.sub(r"[_-]", " ", address)]
 
 
+_CODE = re.compile(r"(?<![\w.,/-])\+?\(?[A-Z0-9]+(?![a-z])(?:[\s\-/().]{1,2}[A-Z0-9]+(?![a-zà-ÿ]))*(?:-[a-z]{1,3}\b)?(?!\w)")
+
+
+def _codes(text, lang, transcript):
+    """A phone number, an order number or a code: any grouping of its characters is right ("44 71", "four four seven
+    one", "AB 4471" for "AB-4471"), as long as they are the same characters in the same order."""
+    tokens = None
+    for m in _CODE.finditer(text):
+        characters = re.sub(r"[\W_]", "", m[0]).upper()
+        if len(re.findall(r"\d", characters)) < 2 or len(characters) < 3 or _NUMERIC_DATE.fullmatch(m[0]) or _ISO_DATE.fullmatch(m[0]):
+            continue
+        if re.fullmatch(r"\d{1,3}", m[0]) and re.match(r"\s[^\W\d_]", text[m.end():]):
+            continue  # "250 badges" may be a count, and "two five zero badges" is a wrong reading of it
+        if re.fullmatch(r"\d+(?:\.\d+)+", m[0]) and re.search(r"\b\d\b", m[0]):
+            continue  # "10.0.19045" is a version, where the points count; "01.23.45.67.89" is a phone number
+        tokens = _transcript_tokens(transcript, lang) if tokens is None else tokens
+        span = _same_characters(characters, tokens, plus=m[0].startswith("+"))
+        if span:
+            yield m.start(), m.end(), [transcript[span[0]:span[1]]]
+
+
+def _transcript_tokens(transcript, lang):
+    """(start, end, characters) of each word; a number in words stands for its digits, a spoken dash for nothing."""
+    pattern, digits = _number_phrases(lang)
+    tokens = []
+    for m in re.finditer(rf"(?<!\w)(?:{pattern})(?!\w)|[^\W_]+", transcript, flags=re.IGNORECASE):
+        word = re.sub(r"[\s-]+", " ", m[0].lower())
+        tokens.append((m.start(), m.end(), "" if word in DASH_WORDS else digits.get(word, m[0].upper()), word))
+    return tokens
+
+
+def _same_characters(characters, tokens, plus):
+    for i, (start, _, first, _) in enumerate(tokens):
+        said = ""
+        if not first:
+            continue
+        for _, end, chars, _ in tokens[i:]:
+            said += chars
+            if said == characters:
+                before = tokens[i - 1] if i and plus else None
+                return (before[0] if before and before[3] in PLUS_WORDS else start), end
+            if not characters.startswith(said):
+                break
+    return None
+
+
 # In this order: a range of times is split into its times before they are read.
-_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times, _ordinals, _addresses, _number_signs, _versions)
+_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times, _ordinals, _addresses, _number_signs, _codes, _versions)
 
 
 def closest_reference(reference: str, transcript: str, lang: str, errors: Callable[[str, str], int]) -> str:

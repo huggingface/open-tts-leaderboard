@@ -28,6 +28,8 @@ CORRECT = {
         ("Shipped: 09/10.", "Shipped: the ninth of October."),
         ("You were born on 07/04/1990.", "You were born on July fourth, nineteen ninety."),
         ("The policy renews on 2026-12-01.", "The policy renews on December 1st, 2026."),
+        ("The claim is CLM-04-8812.", "The claim is CLM zero four eight eight one two."),
+        ("Ring 0345 600 0789 now.", "Ring zero three four five six hundred zero seven eight nine now."),
     ],
     "fr": [
         ("Déposé le 12/09/2026.", "Déposé le 12 septembre 2026."),
@@ -40,6 +42,7 @@ CORRECT = {
         ("Les chambres 201-210 sont là.", "Les chambres 201 à 210 sont là."),
         ("Le bus passe à 23:50.", "Le bus passe à 23h50."),
         ("La question n° 6 est facultative.", "La question numéro six est facultative."),
+        ("Appelez le 01 46 94 00 18.", "Appelez le zéro un quarante-six quatre-vingt-quatorze zéro zéro dix-huit."),
         ("Le chapitre IV est long.", "Le chapitre quatre est long."),
         ("Ouvrez nginx.conf ici.", "Ouvrez nginx point conf ici."),
         ("Passez de la 1.18 à la 1.21.", "Passez de la un point dix-huit à la un point vingt et un."),
@@ -53,6 +56,7 @@ CORRECT = {
         ("Está a 27 °C.", "Está a veintisiete grados centígrados."),
         ("Se sirve hasta las 10:30.", "Se sirve hasta las diez y media."),
         ("La batería dura 8-10 horas.", "La batería dura ocho a diez horas."),
+        ("Mi número es el 611 123 456.", "Mi número es el seis uno uno uno dos tres cuatro cinco seis."),
     ],
     "pt": [
         ("O pedido foi feito em 27/08/2026.", "O pedido foi feito em vinte e sete de agosto de dois mil e vinte e seis."),
@@ -60,6 +64,7 @@ CORRECT = {
         ("A receita foi de R$ 2,3 bi.", "A receita foi de 2,3 bilhões de reais."),
         ("Vá para a 23ª página.", "Vá para a vigésima terceira página."),
         ("O trem sai às 07:05.", "O trem sai às sete horas e cinco minutos."),
+        ("O fax é (11) 3946-0999.", "O fax é um um três nove quatro meia zero nove nove nove."),
     ],
     "de": [
         ("Es beginnt am 01.02.2027.", "Es beginnt am ersten Februar 2027."),
@@ -71,13 +76,16 @@ CORRECT = {
         ("Kinder von 0-2 Jahren.", "Kinder von null bis zwei Jahren."),
         ("Am Flughafen waren es −7 °C.", "Am Flughafen waren es minus sieben Grad Celsius."),
         ("Heinrich VIII. hatte sechs Frauen.", "Heinrich der Achte hatte sechs Frauen."),
+        ("Die Nummer lautet 71 002 4489.", "Die Nummer lautet 710024489."),
     ],
 }
 
 WRONG = {
     "en": [
+        ("The claim is CLM-04-8812.", "The claim is CLM zero four eight eight one three."),
         ("It opens on 23/09/2026.", "It opens on October ninth, 2026."),
         ("Shipped: 09/10.", "Shipped October tenth."),
+        ("Install build 10.0.19045 today.", "Install build 10,019.045 today."),
     ],
     "fr": [
         ("Les billets sont à 7,50 €.", "Les billets sont à sept euros."),
@@ -88,8 +96,10 @@ WRONG = {
     "es": [
         ("Es la 4.ª vez.", "Es la quinta vez."),
         ("El monte mide 8.849 metros.", "El monte mide ocho punto ochocientos cuarenta y nueve metros."),
+        ("Mi número es el 611 123 456.", "Mi número es el seis uno uno uno dos tres cuatro cinco."),
     ],
     "pt": [
+        ("O pedido é de 250 crachás.", "O pedido é de dois cinco zero crachás."),
         ("O trem sai às 07:05.", "O trem sai às sete horas."),
         ("O total é R$ 500.", "O total é quinhentos."),
     ],
