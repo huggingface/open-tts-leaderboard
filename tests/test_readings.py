@@ -41,6 +41,8 @@ CORRECT = {
         ("Le bus passe à 23:50.", "Le bus passe à 23h50."),
         ("La question n° 6 est facultative.", "La question numéro six est facultative."),
         ("Le chapitre IV est long.", "Le chapitre quatre est long."),
+        ("Ouvrez nginx.conf ici.", "Ouvrez nginx point conf ici."),
+        ("Passez de la 1.18 à la 1.21.", "Passez de la un point dix-huit à la un point vingt et un."),
     ],
     "es": [
         ("Nació el 07/04/1990.", "Nació el siete de abril de mil novecientos noventa."),
@@ -85,6 +87,7 @@ WRONG = {
     ],
     "es": [
         ("Es la 4.ª vez.", "Es la quinta vez."),
+        ("El monte mide 8.849 metros.", "El monte mide ocho punto ochocientos cuarenta y nueve metros."),
     ],
     "pt": [
         ("O trem sai às 07:05.", "O trem sai às sete horas."),

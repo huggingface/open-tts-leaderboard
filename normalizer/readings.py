@@ -34,6 +34,13 @@ RANGE_WORD = {"fr": "à", "es": "a", "pt": "a", "de": "bis"}
 MINUS_WORD = {"fr": "moins", "es": "menos", "pt": "menos", "de": "minus"}
 NUMBER_SIGN = {"fr": ["numéro", "hashtag"], "es": ["número", "almohadilla", "hashtag"], "pt": ["número", "hashtag"],
                "de": ["Nummer", "Hashtag"]}
+# A symbol of a web address, a file name or a code, with the names it is read by.
+SYMBOL_NAMES = {
+    "fr": {".": ["point"], "@": ["arobase", "at"], "-": ["tiret"], "_": ["underscore", "tiret bas"], "/": ["slash", "barre oblique"]},
+    "es": {".": ["punto"], "@": ["arroba"], "-": ["guion", "guión"], "_": ["guion bajo", "guión bajo"], "/": ["barra", "slash"]},
+    "pt": {".": ["ponto"], "@": ["arroba"], "-": ["hífen", "traço"], "_": ["underline", "underscore", "sublinhado"], "/": ["barra"]},
+    "de": {".": ["Punkt"], "@": ["at", "ät"], "-": ["Bindestrich", "Strich"], "_": ["Unterstrich"], "/": ["Schrägstrich", "Slash"]},
+}
 # Currency sign -> (its name, its cents). The sign may stand before or after the amount.
 CURRENCIES = {
     "fr": {"€": ("euros", "centimes"), "$": ("dollars", "cents"), "£": ("livres", "pence")},
@@ -198,8 +205,30 @@ def _number_signs(text, lang, _):
         yield m.start(), m.end(), [f"{word} " for word in NUMBER_SIGN[lang]]
 
 
+def _versions(text, lang, _):
+    if lang == "en":
+        return
+    for m in re.finditer(r"(?<![\w.,])\d+(?:\.\d+)+(?![\w]|[.,]\d)", text):
+        if not re.fullmatch(r"\d{1,3}(?:\.\d{3})+", m[0]):  # "8.849" groups thousands
+            yield m.start(), m.end(), [m[0].replace(".", f" {SYMBOL_NAMES[lang]['.'][0]} ")]
+
+
+def _addresses(text, lang, transcript):
+    """A web address, an e-mail address or a file name, each symbol under the name the transcript uses for it."""
+    if lang == "en":
+        return
+    heard = transcript.lower()
+    for m in re.finditer(r"(?:https?://)?(?=[^\s,;]*[a-zA-Z_])(?=[^\s,;]*(?:\w\.[a-z][a-z0-9]{1,4}\b|@|\w_\w))\w[^\s,;]*\w", text):
+        address = re.sub(r"^https?://", "", m[0])
+        spoken = address
+        for symbol, names in SYMBOL_NAMES[lang].items():
+            name = next((n for n in names if n.lower() in heard), None)
+            spoken = spoken.replace(symbol, f" {name} " if name else symbol if symbol == "." else " ")
+        yield m.start(), m.end(), [address, spoken, re.sub(r"[_-]", " ", address)]
+
+
 # In this order: a range of times is split into its times before they are read.
-_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times, _ordinals, _number_signs)
+_ITEMS = (_dates, _amounts, _temperatures, _ranges, _times, _ordinals, _addresses, _number_signs, _versions)
 
 
 def closest_reference(reference: str, transcript: str, lang: str, errors: Callable[[str, str], int]) -> str:
