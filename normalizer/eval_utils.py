@@ -8,7 +8,10 @@ import unicodedata
 from difflib import SequenceMatcher
 
 from collections import defaultdict
+from collections.abc import Callable
 from kaldialign import batch_error_rate
+
+from normalizer.readings import closest_reference
 
 
 # A row is untranscribed when stage 2 never filled it: stage 1 writes `"pred_text": ""` and
@@ -27,22 +30,35 @@ def untranscribed_fraction(rows):
     return missing / len(rows)
 
 
-def capped_error_rate(references, predictions, merge_compounds=False):
+def capped_error_rate(references, predictions, merge_compounds=False, lengths=None):
     """Pooled error rate with each utterance's errors capped at its reference length.
 
     Like kaldialign's `batch_error_rate` (total errors / total reference tokens), except that one
     utterance can contribute at most as many errors as it has reference tokens, i.e. a per-file
     error rate of at most 100%. A runaway or hallucinated generation full of
     insertions would otherwise outweigh the rest of the split. `ins`/`del`/`sub` are the uncapped
-    totals, for diagnostics.
+    totals, for diagnostics. `lengths` gives the token count each reference counts for, when it is not its own.
     """
     ins = dele = sub = errors = total = 0
-    for ref, hyp in zip(references, predictions):
+    for ref, hyp, length in zip(references, predictions, lengths or map(len, references)):
         one = batch_error_rate([ref], [hyp], merge_compounds=merge_compounds)
         ins, dele, sub = ins + one["ins"], dele + one["del"], sub + one["sub"]
-        errors += min(one["ins"] + one["del"] + one["sub"], len(ref))
-        total += len(ref)
+        errors += min(one["ins"] + one["del"] + one["sub"], length)
+        total += length
     return {"ins": ins, "del": dele, "sub": sub, "err_rate": errors / total if total else 0.0}
+
+
+def closest_references(references: list[str], predictions: list[str], language: str, normalize: Callable[[str], str],
+                        multilingual: bool) -> list[str]:
+    """The raw references, each with its dates, amounts, codes ... in the reading its transcript is closest to (see
+    normalizer/readings.py). Errors are counted the way score_results counts them."""
+    def errors(reference, prediction):
+        ref, hyp = normalize(reference).replace("-", " "), normalize(prediction).replace("-", " ")
+        if multilingual:
+            (ref,), (hyp,) = normalize_compound_pairs([ref], [hyp])
+        r = batch_error_rate([tuple(ref.split())], [tuple(hyp.split())], merge_compounds=True)
+        return r["ins"] + r["del"] + r["sub"]
+    return [closest_reference(r, p, language, errors) for r, p in zip(references, predictions)]
 
 
 # ── Chinese / CJK scoring (CER instead of WER) ────────────────────────────────
@@ -441,6 +457,11 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             normalize = data_utils.normalizer
         else:
             normalize = lambda t: data_utils.ml_normalizer(t, lang=language)
+        # A row counts for the words of its reference as written, whichever reading it is scored against.
+        lengths = None
+        if not use_cer and not per_char:
+            lengths = [len(normalize(t).replace("-", " ").split()) for t in raw_references]
+            raw_references = closest_references(raw_references, raw_predictions, language, normalize, multilingual)
         references = [normalize(t) for t in raw_references]
         predictions = [normalize(t) for t in raw_predictions]
 
@@ -499,7 +520,7 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             else:
                 refs_split  = [tuple(r.split()) for r in references]
                 preds_split = [tuple(p.split()) for p in predictions]
-            r = capped_error_rate(refs_split, preds_split, merge_compounds=not per_char)
+            r = capped_error_rate(refs_split, preds_split, merge_compounds=not per_char, lengths=lengths)
             total_ins, total_del, total_sub = r["ins"], r["del"], r["sub"]
             wer = r["err_rate"]
 
