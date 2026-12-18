@@ -182,6 +182,8 @@ dataset_splits() {
 OPT_IN_DATASETS="ztts2_mini_itw"
 # Datasets without prompt audio: skipped in voice-clone mode.
 TEXT_ONLY_DATASETS="gradium"
+# Voice-cloning benchmarks: skipped in fixed-voice mode (VOICE_CLONE=false), so they only run when cloning.
+CLONE_ONLY_DATASETS="higgs_ml"
 DATASETS=""
 for _name in ${DATASET_NAMES}; do
     [[ " ${OPT_IN_DATASETS} " == *" ${_name} "* ]] || DATASETS+="${DATASETS:+ }${_name}"
@@ -583,6 +585,8 @@ run_pipeline() {
             [[ -n "${ONLY_LANGS}" && " ${ONLY_LANGS} " != *" ${ASR_LANG} "* ]] && continue
             # Text-only datasets have no reference audio to clone from: fixed-voice runs only.
             [[ "${CLONE}" == "true" && " ${TEXT_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]] && continue
+            # Clone-only datasets: not run with a fixed voice.
+            [[ "${CLONE}" != "true" && " ${CLONE_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]] && continue
             # Skip combos the model can't do at all — synthesizing Chinese with an English-only
             # checkpoint produces English-phoneme gibberish and a meaningless (>100%) CER.
             if ! supports_language "${ASR_LANG}"; then
