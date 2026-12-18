@@ -28,6 +28,26 @@ MONTHS = {
     "pt": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(),
     "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split(),
 }
+MINUS_WORD = {"fr": "moins", "es": "menos", "pt": "menos", "de": "minus"}
+# Currency sign -> (its name, its cents). The sign may stand before or after the amount.
+CURRENCIES = {
+    "fr": {"€": ("euros", "centimes"), "$": ("dollars", "cents"), "£": ("livres", "pence")},
+    "es": {"€": ("euros", "céntimos"), "US$": ("dólares", "centavos"), "$": ("dólares", "centavos"), "£": ("libras", "peniques")},
+    "pt": {"R$": ("reais", "centavos"), "€": ("euros", "cêntimos"), "US$": ("dólares", "centavos"), "$": ("dólares", "centavos"),
+           "£": ("libras", "pence")},
+    "de": {"€": ("Euro", "Cent"), "US$": ("US-Dollar", "Cent"), "$": ("Dollar", "Cent"), "CHF": ("Franken", "Rappen"),
+           "£": ("Pfund", "Pence")},
+}
+CENTS_JOINERS = {"fr": ["", "et "], "es": ["con ", "y "], "pt": ["e "], "de": ["", "und "]}
+# The scale written next to an amount ("1,5 M€", "R$ 2,3 bi"), with the preposition before the currency.
+SCALES = {
+    "fr": {"M": "millions d'", "Md": "milliards d'", "k": "mille "},
+    "es": {"M": "millones de ", "k": "mil "},
+    "pt": {"M": "milhões de ", "mi": "milhões de ", "bi": "bilhões de ", "mil": "mil "},
+    "de": {"Mio.": "Millionen ", "Mrd.": "Milliarden ", "M": "Millionen "},
+}
+
+
 @lru_cache(maxsize=None)
 def _ordinal(n, lang):
     """Every form of an ordinal: gender, number and case, and the short form before a noun ("tercer")."""
@@ -78,7 +98,46 @@ def _dates(text, lang, _):
             yield m.start(), m.end(), _named_date(day, month, year, lang)
 
 
-_ITEMS = (_dates,)
+@lru_cache(maxsize=None)
+def _amount_patterns(lang):
+    signs = "|".join(re.escape(s) for s in sorted(CURRENCIES[lang], key=len, reverse=True))
+    scales = "|".join(re.escape(s) for s in sorted(SCALES[lang], key=len, reverse=True))
+    number = r"(?P<whole>\d{1,3}(?:[.\s\u202f\xa0]\d{3})+|\d+)(?:,(?P<frac>\d{1,2}))?"
+    return (re.compile(rf"(?<![\w.,])(?P<minus>[-−]\s?)?{number}\s?(?P<scale>{scales})?\s?(?P<sign>{signs})(?!\w)"),
+            re.compile(rf"(?<!\w)(?P<minus>[-−]\s?)?(?P<sign>{signs})\s?{number}(?:\s?(?P<scale>{scales})(?!\w))?(?![\d,])"))
+
+
+def _amounts(text, lang, _):
+    if lang == "en":
+        return
+    for pattern in _amount_patterns(lang):
+        for m in pattern.finditer(text):
+            whole, frac = re.sub(r"\D", "", m["whole"]), m["frac"]
+            minus = f"{MINUS_WORD[lang]} " if m["minus"] else ""
+            name, cents = CURRENCIES[lang][m["sign"]]
+            if m["scale"]:
+                of = SCALES[lang][m["scale"]]
+                if of.endswith("d'") and name[0] not in "aeiou":
+                    of = of[:-2] + "de "
+                yield m.start(), m.end(), [f"{minus}{whole}{',' + frac if frac else ''} {of}{name}"]
+            elif frac is None or int(frac) == 0:
+                yield m.start(), m.end(), [f"{minus}{whole} {name}"]
+            else:
+                value = int(frac.ljust(2, "0"))
+                readings = [f"{minus}{whole} {name} {j}{value}{c}" for j in {"", *CENTS_JOINERS[lang]} for c in ("", f" {cents}")]
+                yield m.start(), m.end(), readings + ([f"{minus}{value} {cents}"] if whole == "0" else [])
+
+
+def _temperatures(text, lang, _):
+    if lang == "en":
+        return
+    for m in re.finditer(r"(?<![\w.,])([-−]?)\s?(\d+(?:[.,]\d+)?)\s?°\s?C\b", text):
+        number = f"{MINUS_WORD[lang]} {m[2]}" if m[1] else m[2]
+        readings = [f"{number} °C"] if m[1] else []
+        yield m.start(), m.end(), readings + ([f"{number} grados centígrados"] if lang == "es" else [])
+
+
+_ITEMS = (_dates, _amounts, _temperatures)
 
 
 def closest_reference(reference: str, transcript: str, lang: str, errors: Callable[[str, str], int]) -> str:

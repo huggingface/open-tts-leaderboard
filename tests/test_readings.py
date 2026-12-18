@@ -34,16 +34,27 @@ CORRECT = {
         ("Déposé le 12/09/2026.", "Déposé le douze neuf deux mille vingt-six."),
         ("L'examen a lieu le 2026-05-22.", "L'examen a lieu le vingt-deux mai deux mille vingt-six."),
         ("Il arrive le 01/10/2026.", "Il arrive le premier octobre 2026."),
+        ("Les billets sont à 7,50 €.", "Les billets sont à sept euros cinquante."),
+        ("Le contrat vaut 1,5 M€.", "Le contrat vaut 1,5 millions d'euros."),
+        ("Le ressenti est de -20 °C.", "Le ressenti est de moins vingt degrés Celsius."),
     ],
     "es": [
         ("Nació el 07/04/1990.", "Nació el siete de abril de mil novecientos noventa."),
+        ("El plan cuesta 9,99 € al mes.", "El plan cuesta nueve euros con noventa y nueve céntimos al mes."),
+        ("Saldo: −12,50 €.", "Saldo menos doce euros con cincuenta."),
+        ("Está a 27 °C.", "Está a veintisiete grados centígrados."),
     ],
     "pt": [
         ("O pedido foi feito em 27/08/2026.", "O pedido foi feito em vinte e sete de agosto de dois mil e vinte e seis."),
+        ("O combustível está R$ 5,89 por litro.", "O combustível está cinco reais e oitenta e nove centavos por litro."),
+        ("A receita foi de R$ 2,3 bi.", "A receita foi de 2,3 bilhões de reais."),
     ],
     "de": [
         ("Es beginnt am 01.02.2027.", "Es beginnt am ersten Februar 2027."),
         ("Die Prüfung ist am 2026-05-22.", "Die Prüfung ist am 22. Mai 2026."),
+        ("Die Tickets kosten 7,50 €.", "Die Tickets kosten sieben Euro fünfzig."),
+        ("Das Budget beträgt 4,2 Mio. US$.", "Das Budget beträgt 4,2 Millionen US-Dollar."),
+        ("Am Flughafen waren es −7 °C.", "Am Flughafen waren es minus sieben Grad Celsius."),
     ],
 }
 
@@ -53,11 +64,14 @@ WRONG = {
         ("Shipped: 09/10.", "Shipped October tenth."),
     ],
     "fr": [
+        ("Les billets sont à 7,50 €.", "Les billets sont à sept euros."),
+        ("Le ressenti est de -20 °C.", "Le ressenti est de moins trente degrés Celsius."),
         ("Déposé le 12/09/2026.", "Déposé le 12 octobre 2026."),
     ],
     "es": [
     ],
     "pt": [
+        ("O total é R$ 500.", "O total é quinhentos."),
     ],
     "de": [
         ("Es beginnt am 01.02.2027.", "Es beginnt am ersten März 2027."),
