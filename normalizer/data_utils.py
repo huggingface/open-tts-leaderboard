@@ -22,6 +22,18 @@ HALF_READINGS = {"nl": ("en een half", "en half", "en halve"), "pl": ("i pół",
 _NUM2WORDS_CODE = {"nb": "no"}
 
 
+# Hebrew niqqud (vowel points) and cantillation marks. References are sometimes vocalized (Higgs-Multilingual-Eval:
+# about one in five), but ASR output never is, so each vocalized word would count as an error. The maqaf (U+05BE),
+# paseq (U+05C0) and sof pasuq (U+05C3) are punctuation, not vocalization, so they are left for the symbol
+# stripping below (the maqaf joins two words, and the ASR writes them apart).
+_HEBREW_VOCALIZATION = re.compile("[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]")
+
+
+def fold_hebrew(text):
+    """Drop niqqud and cantillation marks, applied identically to references and ASR text."""
+    return _HEBREW_VOCALIZATION.sub("", text)
+
+
 class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     """BasicMultilingualTextNormalizer with optional number normalization.
 
@@ -83,6 +95,8 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     def __call__(self, s, lang=None):
         if lang == "fa":
             return persian_normalizer(s)
+        if lang == "he":
+            s = fold_hebrew(s)
         # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
         # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
         s = expand_math_operators(s, lang)

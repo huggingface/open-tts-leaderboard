@@ -30,8 +30,9 @@ generate_stage() {
         "
 }
 
-# Fish Audio S2 Pro covers every ZTTS2-Eval Mini language (model card): every benchmark language but Cantonese (yue).
-SUPPORTED_LANGUAGES="en zh ja ko fr de es it pt ru nl pl cs ro el fi tr ar hi id th vi fa sv da hu uk nb he bg hr sk ca ms fil"
+# Fish Audio S2 Pro covers every ZTTS2-Eval Mini language (model card) but Cantonese (yue), plus the Higgs-Multilingual-Eval
+# languages in the card's explicit "other supported languages" list (it says "80+" and "and more", so this is a floor).
+SUPPORTED_LANGUAGES="en zh ja ko fr de es it pt ru nl pl cs ro el fi tr ar hi id th vi fa sv da hu uk nb he bg hr sk ca ms fil af am as az be bn bs cy et eu gl gu ht hy is jv ka kk km kn la lt lv mi ml mn mr my ne pa ps sd sn sq sr sw ta te ur yo"
 
 # ── Models: "model_id" (CLI args override) ───────────────────────────────────
 MODEL_CONFIGS=("fishaudio/s2-pro")
