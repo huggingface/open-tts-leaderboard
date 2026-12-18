@@ -42,8 +42,19 @@ def expand_times_and_ordinals(text: str, lang: str) -> str:
     """Raw text: times, ordinals and Roman numerals to the words they are read with."""
     if lang == "en":
         # "1:15 a.m." is read "one fifteen", which the number normalizer writes "115"; "5:00 a.m." is "five a.m.".
-        return re.sub(r"\b(\d{1,2}):(\d{2})(?=\s?(?i:[ap]\.?\s?m)\b)",
+        text = re.sub(r"\b(\d{1,2}):(\d{2})(?=\s?(?i:[ap]\.?\s?m)\b)",
                       lambda m: m.group(1) if m.group(2) == "00" else m.group(1) + m.group(2), text)
+        # A 24-hour clock time or a duration "HH:MM(:SS)" is read as its digits joined ("14:30" ->
+        # "fourteen thirty", "2:03:45" -> "two oh three forty-five"), so the colon grouping should
+        # not split it. Minutes/seconds 00-59 and no trailing digit or comma keep an aspect ratio
+        # ("16:9"), odds ("2:1") and a map scale ("1:25,000") out; am/pm times are handled above.
+        text = re.sub(r"(?<!\d)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?![\d,])(?!\s?(?i:[ap]\.?\s?m)\b)",
+                      lambda m: " " + "".join(g for g in m.groups() if g) + " ", text)
+        # What is left is a ratio, odds or a map scale ("16:9", "2:1", "1:25,000"): read "sixteen to nine",
+        # "two to one", "one to twenty-five thousand". The colon is dropped by the symbol stripping otherwise,
+        # leaving two numbers that no spoken reading matches.
+        text = re.sub(r"(?<![\d:,.])(\d+):(\d{1,3}(?:,\d{3})+|\d+)(?![\d:])", r"\1 to \2", text)
+        return text
     if lang in ("de", "es", "it"):
         # "10:00 Uhr" is read "zehn Uhr", "alle 10:00" "alle dieci", "15:00 UTC" "quince".
         text = re.sub(r"\b(\d{1,2}):00\b(?![.,]\d)", r"\1", text)
@@ -79,6 +90,9 @@ def _spanish_century_ordinals():
 def fold_time_readings(text: str, lang: str) -> str:
     """Normalized text: the ASR's other readings of a time, ordinal or Roman numeral, to the form above."""
     if lang == "en":
+        # A ratio read "sixteen by nine" / "sixteen colon nine" is the "to" reading ("16 to 9"); the number
+        # normalizer writes a spoken 1 as "one" next to "to"/"by", hence "one" is a number here.
+        text = re.sub(r"(?<!\S)(\d+|one) (?:by|colon) (\d+|one)(?!\S)", r"\1 to \2", text)
         # "World War I" and "World War II" are read "One" and "Two" (normalized "one" and "2").
         text = re.sub(r"\bworld war i\b", "world war one", text)
         return re.sub(r"\bworld war ii\b", "world war 2", text)

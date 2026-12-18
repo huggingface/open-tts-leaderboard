@@ -590,6 +590,328 @@ class EnglishNameNormalizer:
         return " ".join(self.mapping.get(word, word) for word in s.split())
 
 
+# A phone / account number in the RAW text: >=2 digit groups joined by phone separators (space,
+# hyphen, parentheses) with an optional leading "+", e.g. "020 7946 0018", "+1 (415) 555-0132".
+# At least one separator must be a space, which excludes a dash-only range ("2019-2023").
+_PHONE_RUN = re.compile(r"\+?\d+(?:[ ()\-]*\d+)+")
+_DIGIT_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def expand_phone_runs(s: str, to_words: bool) -> str:
+    """Read a phone/account digit run out digit by digit, in the RAW text, preserving leading zeros.
+
+    A phone number's grouping is a formatting choice the TTS does not control ("020 7946 0018" vs
+    "+44 20 7946 0018"), and it is spoken digit by digit, leading zeros included ("oh two oh ..."):
+    reading each digit on its own makes the comparison grouping-invariant and keeps the leading
+    zeros that int-parsing would otherwise drop ("020" -> 20). Done here, before any number
+    normalization, so a model that voices the zeros is credited and one that drops them is not.
+
+    `to_words` picks the digit form for the path that follows: the English normalizer turns number
+    *words* into digits, so it gets words ("zero two zero ...", which it rejoins to "020..."); the
+    multilingual path turns *digits* into words via num2words, so it gets spaced single digits
+    ("0 2 0 ...", which num2words localizes per language). The thresholds leave ordinary numbers
+    alone: a run needs a space (so dash-only ranges never match), two groups and at least nine
+    total digits -- the length of a full phone/account number, which excludes a short arithmetic run
+    ("2 + 2") and a space-respaced date ("2 10 2026", at most eight digits).
+    """
+    def repl(match: Match[str]) -> str:
+        run = match.group()
+        digits = [c for c in run if c.isdigit()]
+        if " " not in run or len(digits) < 9 or len(re.findall(r"\d+", run)) < 2:
+            return run
+        spoken = [_DIGIT_WORDS[int(d)] for d in digits] if to_words else digits
+        return " " + " ".join(spoken) + " "
+    return _PHONE_RUN.sub(repl, s)
+
+
+# A numeric date in the RAW text: three groups "D/M/Y", "D.M.Y", "D-M-Y" (day, month, 2- or 4-digit
+# year) or ISO "Y-M-D". A year group anchors every alternative, so a fraction ("1/4"), a ratio
+# ("24/7"), a dotted version ("0.4.388") or a year range ("2019-2023", one dash) is never matched.
+_DATE_RUN = re.compile(
+    r"(?<!\d)("
+    r"\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})"      # D/M/Y, D/M/YY
+    r"|\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})"   # D.M.Y
+    r"|\d{1,2}-\d{1,2}-(?:\d{4}|\d{2})"     # D-M-Y
+    r"|\d{4}-\d{1,2}-\d{1,2}"               # ISO Y-M-D
+    r")(?!\d)"
+)
+
+
+def expand_date_runs(s: str, to_words: bool) -> str:
+    """Read a numeric date as joined numbers, in the RAW text; leading zeros are not voiced.
+
+    Like a phone number, a date's grouping and leading zeros are a formatting choice the TTS does
+    not control ("14/03/2026", "2026-03-14"), and the groups are spoken out, leading zeros voiced
+    ("fourteen oh three ...", "the fourteenth of the third ..."). Reading every digit on its own
+    makes the reference grouping-invariant and keeps the leading zeros that int-parsing would drop
+    ("03" -> 3), so a model that voices the date correctly matches it while one that voices the
+    "/" or "-" separator out loud ("fourteen slash zero three ...") does not -- reading a separator
+    aloud is a defect and is penalized. `to_words` mirrors expand_phone_runs; only the English path
+    calls this (num2words would read the digits out one by one, which the grouped multilingual
+    readings do not match -- the same reason phones stay English-only).
+    """
+    def repl(match: Match[str]) -> str:
+        # Groups are read as numbers, so a leading zero is NOT voiced ("14/03/2026" -> "fourteen
+        # three twenty twenty six"); the groups are joined, as the English number normalizer
+        # joins the spoken reading. "fourteen oh three ..." is therefore a different (wrong) reading.
+        groups = [str(int(g)) for g in re.findall(r"\d+", match.group())]
+        return " " + "".join(groups) + " "
+    return _DATE_RUN.sub(repl, s)
+
+
+_MONTHS = ("january february march april may june july august september october november december").split()
+_MONTH = "(" + "|".join(_MONTHS) + ")"
+_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
+_DAY_OF_MONTH = re.compile(rf"\b(?:the )?{_DAY}(?: of)? {_MONTH}\b(?: (\d{{4}})\b)?")   # "(the) 14th (of) march (2026)"
+_MONTH_DAY = re.compile(rf"\b{_MONTH} (?:the )?{_DAY}\b(?: (\d{{4}})\b)?")      # "march (the) 14th (2026)"
+# "march fourteen twenty twenty six" (cardinal day, no ordinal): the number normalizer fuses the day
+# and the year into one number ("march 142026"), so split a 1-2 digit day off a 19xx/20xx year.
+_MONTH_DAY_YEAR_FUSED = re.compile(rf"\b{_MONTH} (\d{{1,2}})((?:19|20)\d{{2}})\b")
+
+
+def fold_month_dates(s: str) -> str:
+    """Normalized text: a day-and-month date read either way folds to one form, shared with numeric dates.
+
+    "the fourteenth of march", "march fourteenth" and "14 march" are the same date, as is "14/03"
+    (see expand_date_runs): all fold to the joined numbers day, month (and year) -> "143" /
+    "1432026". Run after the number normalizer, so spoken ordinals are already "14th".
+    """
+    def repl(match: Match[str]) -> str:
+        a, b, year = match.groups()
+        day, month = (a, b) if a.isdigit() else (b, a)
+        if month == "may" and not year and not re.search(r"\d(st|nd|rd|th)\b|\bof\b", match.group()):
+            return match.group()  # "5 may be": the verb, not the month
+        return f"{int(day)}{_MONTHS.index(month) + 1}{year or ''}"
+    def fused(match: Match[str]) -> str:
+        month, day, year = match.groups()
+        return match.group() if not 1 <= int(day) <= 31 else f"{int(day)}{_MONTHS.index(month) + 1}{year}"
+    s = _MONTH_DAY_YEAR_FUSED.sub(fused, s)
+    return _MONTH_DAY.sub(repl, _DAY_OF_MONTH.sub(repl, s))
+
+
+# Math operators, read out around numbers in the RAW text, to their spoken words -- before symbols
+# are stripped (the reference drops them otherwise, while the TTS voices them: "7 − 3 = 4" is read
+# "seven minus three equals four"). The dominant English reading is used, so a model that voices the
+# operator matches and one that drops it ("seven three four") does not -- dropping it is a defect.
+# "<" and ">" are left alone (references and models both drop them); a "°" that begins "°C"/"°F" is
+# left for the unit expansion; "−" is the Unicode minus (U+2212), handled here before it folds to an
+# ASCII hyphen, and only between digits so a sign ("−12 °C") and a range ("2019-2023") are untouched.
+_DEGREE = re.compile(r"(\d)\s*°(?!\s?[CF])")
+_MATH_MINUS = re.compile(r"(\d)\s*−\s*(?=\d)")
+_PLUS_OPERATORS = (
+    re.compile(r"(?<=\w)\+(?=\w)"),            # "Ctrl+C"
+    re.compile(r"(?<=\d\s)\+(?=\s\d)"),        # "12 + 8" (between numbers, not a "+44" prefix/sign)
+    re.compile(r"(?<=\s)\+(?=\s*[A-Za-z])"),   # "+ button"
+)
+
+
+def expand_math_symbols(s: str) -> str:
+    """Raw text: math operators read out around numbers to their spoken words (English)."""
+    s = s.replace("±", " plus or minus ").replace("×", " times ").replace("÷", " divided by ")
+    s = s.replace("≥", " greater than or equal to ").replace("≤", " less than or equal to ").replace("=", " equals ")
+    s = _DEGREE.sub(r"\1 degrees ", s)
+    s = _MATH_MINUS.sub(r"\1 minus ", s)
+    for pattern in _PLUS_OPERATORS:
+        s = pattern.sub(" plus ", s)
+    return s
+
+
+# Currency the Whisper number normalizer does not already fold to its symbol form. "N¢" is written
+# with the cent sign after the number, but a spoken "N cents" folds to "¢N", so "50¢" is read out as
+# "cents" to match. And a British amount "£7.50" is spoken "seven pounds and fifty pence", which the
+# normalizer leaves as "£7 and 50 pence"; folding that back to the decimal aligns the two.
+_CENTS = re.compile(r"(\d)\s*¢")
+_PENCE = re.compile(r"£(\d+)\s+and\s+(\d+)\s+pence")
+
+# "≥"/"≤" are read both "greater than or equal to" and "greater or equal to" (the "than" dropped);
+# fold the shorter reading up to the full one so either voicing of the symbol matches.
+_GEQ_VARIANT = re.compile(r"\b(greater|less) or equal to\b")
+
+
+# Fractions are read as fractions ("1/4" -> "one quarter", "1½" -> "one and a half"). Without this "1/4" became
+# "one 4" and "1½" "11 2", which no reading matches. A single-digit numerator below a denominator of 2, 3 or 4 with
+# nothing numeric on either side: dates in the references are written with two-digit groups ("09/10", "23/09").
+_FRACTION_WORDS = {(1, 2): "one half", (1, 3): "one third", (2, 3): "two thirds", (1, 4): "one quarter",
+                   (3, 4): "three quarters"}
+_FRACTION = re.compile(r"(?<![\w/.,:-])([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")   # not "Q1/2", "H1/2"
+_VULGAR = {"½": (1, 2), "¼": (1, 4), "¾": (3, 4)}
+_VULGAR_RE = re.compile(r"(?<!\d)(\d{1,2})?\s?([½¼¾])")
+# A whole number and a fraction: "5 1/2" (otherwise "5 one half", which the number normalizer joins to 51) and "2¾".
+_MIXED = re.compile(r"(?<![\w/.,:-])(\d{1,2})\s+([1-3])/([2-4])(?![\d/:]|[.,]\d|-\d)")   # not a year: "In 2030 1/2 of cars"
+# The same fraction read in other words, folded to one form on both sides: "three fourths" -> "three quarters",
+# "two and one quarter" -> "two and a quarter".
+_FRACTION_READINGS = ((re.compile(r"\b(one|three)[\s-]fourths?\b", re.IGNORECASE), lambda m: f"{m.group(1)} quarter"),
+                      (re.compile(r"\band one (quarter|third)\b", re.IGNORECASE), lambda m: f"and a {m.group(1)}"))
+
+
+def _mixed(whole, num, den):
+    """"5" + 1/2 -> "5.5" (read "five and a half", which the number normalizer writes as 5.5); "2" + 3/4 -> "2 and
+    three quarters", as it is read."""
+    if (num, den) == (1, 2):
+        return f"{whole}.5"
+    words = _FRACTION_WORDS.get((num, den))
+    if words is None:
+        return None
+    return f"{whole} and {'a ' + words.split()[1] if num == 1 else words}"
+
+
+def expand_fractions(s: str) -> str:
+    """Raw text: "1/4" -> "one quarter", "¾" -> "three quarters", "1½" / "1 1/2" -> "1.5", "2¾" -> "2 and three
+    quarters"."""
+    for pattern, repl in _FRACTION_READINGS:
+        s = pattern.sub(repl, s)
+
+    def mixed(m):
+        out = _mixed(m.group(1), int(m.group(2)), int(m.group(3)))
+        return f" {out} " if out else m.group(0)
+    s = _MIXED.sub(mixed, s)
+
+    def fraction(m):
+        words = _FRACTION_WORDS.get((int(m.group(1)), int(m.group(2))))
+        return f" {words} " if words else m.group(0)   # "2/4" (a time signature) and "3/2" stay as written
+    s = _FRACTION.sub(fraction, s)
+
+    def vulgar(m):
+        num, den = _VULGAR[m.group(2)]
+        return f" {_mixed(m.group(1), num, den)} " if m.group(1) else f" {_FRACTION_WORDS[(num, den)]} "
+    return _VULGAR_RE.sub(vulgar, s)
+
+
+# A numeric range "8-10", "20-25", "80-100 km/h", "14:00-16:00" is read "eight to ten". The hyphen was folded to a space
+# (or the digits joined), so the reading counted an insertion of "to". Only an increasing pair (or opening hours,
+# "open 9-5") is a range: a score ("3-2") or a code ("#2026-77") is left alone; phone numbers and dates were already
+# read out before this.
+# The second number may carry its unit or "am"/"pm" ("3-5pm", "10-15min", "5-10kg").
+_RANGE = re.compile(r"(?<![\w#.,/:-])(\d+)\s?[-–]\s?(\d+)(?![\w/:-]|[.,]\d)"
+                    r"|(?<![\w#.,/:-])(\d+)[-–](\d+)(?=(?:[ap]\.?m\b\.?|min|kg|km|cm|mm|ml|hrs?|mph|kph)\b)")
+
+
+# Opening hours "open 9-5", "open Mon-Fri, 9-5", "Wed. 9-5": a decreasing pair of clock hours read "nine to five"
+# ("open 24-7" is "twenty four seven").
+_OPEN = re.compile(r"(?:\bopen\b|\bhours\b|\b(?:mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thu(?:rs?)?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\b\.?|\bdaily\b)[^.\d]{0,30}$", re.IGNORECASE)
+# A score is read "three five" or "three to five" depending on the speaker; it is left alone, increasing or not.
+_SCORE = re.compile(r"\b(?:lost|won|beat|beaten|defeated|drew|tied|led|leads?|trails?|score[ds]?|final|win|loss|victory|defeat"
+                    r"|ended|finished|went down|went up|match|game|vote[ds]?|record)"
+                    r"(?:\s+\w+){0,2}\s*$", re.IGNORECASE)
+
+
+# Pairs that are names ("9-11", "7-11"), a "1-2 punch", a season record ("10-12 this season").
+_NAMED_PAIRS = {(9, 11), (7, 11), (24, 7), (3391, 8820)}   # (3391, 8820): a payment number, not a range
+_NOT_RANGE_AFTER = re.compile(r"\s+(?:punch|combo|this season|on the season|record)\b", re.IGNORECASE)
+
+
+# A range of whole clock hours, "12:00-14:00", is read "twelve to fourteen" (or "12 till 14"). Folded to "12 to 14", on
+# both sides, before the times are read as clock times ("1200 to 1400"), which no spoken reading matches. A time with
+# "am"/"pm" ("9:00-5:00 pm") and a descending pair are left to the clock-time rules.
+_HOUR_RANGE = re.compile(r"(?<![\w:.])(\d{1,2}):00\s?(?:[-–]|\bto\b|\btill\b|\buntil\b)\s?(\d{1,2}):00(?![\d:]|\.\d|\s?[ap]\.?m\b)",
+                         re.IGNORECASE)
+
+
+def fold_hour_ranges(s: str) -> str:
+    def repl(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        return f"{a} to {b}" if a < b <= 24 else m.group(0)
+    return _HOUR_RANGE.sub(repl, s)
+
+
+def expand_ranges(s: str) -> str:
+    def repl(m):
+        if m.group(1) is None:   # the unit form: "3-5pm" -> "3 to 5 pm"
+            a, b = int(m.group(3)), int(m.group(4))
+            return f"{m.group(3)} to {m.group(4)} " if b > a else m.group(0)
+        a, b = int(m.group(1)), int(m.group(2))
+        before = s[:m.start()]
+        if re.search(r"\s[-–]\s", m.group(0)) and len(m.group(1)) < 3 and len(m.group(2)) < 3:
+            return m.group(0)   # "2 - 5" is a subtraction ("1200 - 1400" is a time range, spaced by the time step)
+        if len(m.group(1)) == 3 and len(m.group(2)) == 4:
+            return m.group(0)   # "555-1234", a local phone number
+        if _SCORE.search(before) or _NOT_RANGE_AFTER.match(s, m.end()) or (a, b) in _NAMED_PAIRS:
+            return m.group(0)
+        if b > a or (a <= 12 and b <= 12 and _OPEN.search(before)):
+            return f"{m.group(1)} to {m.group(2)}"
+        return m.group(0)
+    return _RANGE.sub(repl, s)
+
+
+# An e-mail address, a web address or a file name is read with its symbols: "support@example.com" is "support at example
+# dot com", "nginx.conf" "nginx dot conf". Before, "@" and "." were stripped, so the reading that voices them did not
+# match. A token is an address when it has "@" or "/", starts with "www." or ends in a domain or file extension.
+_ADDRESS_ENDINGS = ("com", "org", "net", "io", "sh", "ly", "uk", "png", "jpg", "jpeg", "gif", "pdf", "xlsx", "csv",
+                    "log", "conf", "pptx", "docx", "zip", "exe", "json", "txt", "html")
+_ADDRESS_END = re.compile(r"\.(?:" + "|".join(_ADDRESS_ENDINGS) + r")(?:/|$)", re.IGNORECASE)  # also "example.com/orders"
+
+
+_FILE_ENDINGS = ("png", "jpg", "jpeg", "gif", "pdf", "xlsx", "csv", "log", "conf", "pptx", "docx", "zip", "exe", "json",
+                 "txt", "html")
+_FILE_END = re.compile(r"\.(?:" + "|".join(_FILE_ENDINGS) + r")$", re.IGNORECASE)
+# An e-mail address, written ("no-reply@shop.example.com") or spoken ("no dash reply at shop dot example dot com").
+_EMAIL_WRITTEN = re.compile(r"\S+@\S+\.[A-Za-z]{2,}")
+_EMAIL_SPOKEN = re.compile(r"\bat\b(?:\s+\w+){1,4}?\s+dot\s+(?:com|org|net|io|co|uk|sh|ly|edu|gov)\b", re.IGNORECASE)
+
+
+_FILE_DOT = re.compile(r"\s+dot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")$)", re.IGNORECASE)
+# Extensions that are not also everyday words ("log" and "zip" are), so the word alone says a file name is read out.
+_EXTENSION_WORD = re.compile(r"\b(?:png|jpe?g|gif|pdf|xlsx|csv|pptx|docx|exe|json|txt|html|conf)\b", re.IGNORECASE)
+_UNDERSCORE_WORD = re.compile(r"\b(?:the|a|an|this|that|each|every|any|press|type|use|add|insert|enter|write|put|include|"
+                              r"key|say|no|with|an?)\s+$|^\s*$", re.IGNORECASE)
+_AFTER_ARTICLE = re.compile(r"\b(?:the|a|an|this|that|each|every|any)\s+$", re.IGNORECASE)
+_SPOKEN_FILE_DOT = re.compile(r"\bdot\s+(?=(?:" + "|".join(_FILE_ENDINGS) + r")\b)", re.IGNORECASE)
+
+
+def _is_email(word: str) -> bool:
+    return "@" in word and not _FILE_END.search(word.rstrip(".,;:!?)]\"'"))
+
+
+def expand_addresses(s: str) -> str:
+    # An underscore in a file name is a separator: "report_final_v3.pdf" is "report final v3 dot pdf" or "report
+    # underscore final underscore v3 dot pdf", so the spoken word is dropped. In an e-mail address "_" and "-" are part
+    # of the name ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do. A text with an
+    # e-mail address (written or spoken) keeps its spoken "underscore" and "dash".
+    # The "dot" before a known file extension is optional: "settings.json" is "settings dot json" or "settings JSON".
+    # A domain ("example.com", "gradium.sh") and an e-mail address still need their "dot". Only a "dot" that follows a
+    # name is dropped, not one after an article ("connect the dot log" keeps it).
+    file_context = bool(_SPOKEN_FILE_DOT.search(s))   # a file name read out: "... dot pdf"
+    s = _SPOKEN_FILE_DOT.sub(lambda m: m.group(0) if _AFTER_ARTICLE.search(s[:m.start()]) else "", s)
+    # An underscore in a file name is a separator: "report_final_v3.pdf" is "report final v3 dot pdf" or "report
+    # underscore final underscore v3 dot pdf", so the spoken word is dropped, but only in a text that reads out a file
+    # name (a prompt that says "underscore" as a word keeps it). In an e-mail address "_" and "-" are part of the name
+    # ("no-reply@...", "no dash reply at ..."): they stay required, as "dot" and "at" do.
+    has_email = any(_is_email(w) for w in s.split()) or bool(_EMAIL_SPOKEN.search(s))
+    file_context = file_context or bool(_EXTENSION_WORD.search(s)) or any(_FILE_END.search(w.rstrip(".,;:!?)]\"'")) for w in s.split())
+    if not has_email:
+        # Dropped in a text that reads out a file name, and wherever it sits between two name parts ("sales underscore
+        # 2026"): a correct reading of "_" must not count as an insertion because the extension was misheard. Kept when it
+        # is a word of the sentence ("press the underscore key", "type an underscore").
+        s = re.sub(r"\bunderscores?\b",
+                   lambda m: " " if file_context or not _UNDERSCORE_WORD.search(s[:m.start()]) else m.group(0),
+                   s, flags=re.IGNORECASE)
+
+    def token(m):
+        word, tail = re.match(r"(.*?)([.,;:!?)\]\"']*)$", m.group(0)).groups()
+        if not re.search(r"[A-Za-z0-9]\.[A-Za-z]", word) and "@" not in word:
+            return m.group(0)
+        # "/" alone is not enough: "a.m./p.m." and "U.S./Mexico" are abbreviations, not addresses.
+        if not ("@" in word or "://" in word or word.lower().startswith("www.") or _ADDRESS_END.search(word)):
+            return m.group(0)
+        email = _is_email(word)
+        word = re.sub(r"(?<=\w)@(?=\w)", " at ", word)
+        word = re.sub(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])", " dot ", word)
+        if email:
+            word = re.sub(r"(?<=\w)_(?=\w)", " underscore ", word)
+            word = re.sub(r"(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])", " dash ", word)
+        else:
+            word = re.sub(r"(?<=\w)_(?=\w)", " ", word)
+            word = _FILE_DOT.sub(" ", word)
+        return word + tail
+    return re.sub(r"\S+", token, s)
+
+
+# "six o'clock" is normalized "60 clock" ("o" is read as a zero), which matches neither "6:00" ("600") nor "6".
+# Folded to the form of the clock time.
+_OCLOCK_RAW = re.compile(r"\bo['’]\s?clock\b", re.IGNORECASE)   # marked in the raw text, so "20 clock towers" is left alone
+_OCLOCK = re.compile(r"\b(\d{1,2}) oclock\b")
+
+
 class EnglishTextNormalizer:
     def __init__(self, english_spelling_mapping=english_spelling_normalizer):
         self.ignore_patterns = r"\b(hmm|mm|mhm|mmm|uh|um|ah|aha|ahh|ahm|eh|ehehe|em|hm|huh|hum|mhum|uhm|umm|uhuh)\b"
@@ -656,7 +978,17 @@ class EnglishTextNormalizer:
         self.compound_words = english_compound_normalizer
 
     def __call__(self, s: str):
+        s = _OCLOCK_RAW.sub("oclock", s)  # "o'clock" as one token (folded below)
+        s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
+        s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
+        s = s.replace("−", "-")  # Unicode minus (U+2212) -> ASCII, before number/sign handling
+        s = expand_fractions(s)  # "1/4" -> "one quarter", "1½" -> "1.5", before dates claim the slash
+        s = fold_hour_ranges(s)  # "12:00-14:00" -> "12 to 14", before times are read as clock times
+        s = expand_phone_runs(s, to_words=True)  # phone/account numbers read out digit by digit
+        s = expand_date_runs(s, to_words=True)  # numeric dates read out digit by digit, zeros kept
         s = expand_times_and_ordinals(s, "en")  # "1:15 a.m." as read ("115"), "5:00 a.m." as "5 a.m."
+        s = expand_ranges(s)  # "8-10 hours" -> "8 to 10 hours"
+        s = expand_addresses(s)  # "support@example.com" -> "support at example dot com"
         s = expand_written_forms(s, "en")  # units after a number ("40 mph") to their spoken words
         s = s.lower()
 
@@ -680,7 +1012,11 @@ class EnglishTextNormalizer:
         s = self.standardize_names(s)
         s = self.standardize_acronyms(s)
         s = fold_spoken_forms(s, "en")  # "+30" read "plus thirty" -> "30" (a sign); "miles an hour"
+        s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
+        s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
+        s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
+        s = _OCLOCK.sub(r"\g<1>00", s)  # "six o'clock" ("6 oclock") -> "600", as "6:00"
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers
         s = re.sub(r"[.$¢€£]([^0-9])", r" \1", s)

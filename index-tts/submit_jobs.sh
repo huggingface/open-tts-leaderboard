@@ -14,6 +14,7 @@ RUN_EVAL_INJECT="$(inject_run_eval)"
 #   VOICE_CLONE=true   each sample clones its own prompt_audio -> SIM stage runs.
 #   VOICE_CLONE=false  (default) ONE fixed reference for the whole split (the split's sample 0,
 #                      language-matched); SIM is skipped.
+PROMPT_REF_WITH_TEXT=false   # IndexTTS-2.5 conditions on reference audio only (no --prompt_text arg)
 SUPPORTS_VOICE_CLONE=true
 
 # ── Languages IndexTTS-2.5 covers (model card: zh, en, ja, es, ar) ───────────
@@ -26,11 +27,13 @@ SUPPORTED_LANGUAGES="zh en ja es ar"
 generate_stage() {
     local _ BATCH_SIZE
     read -r _ BATCH_SIZE <<< "${MODEL_CFG}"
+    set_prompt_ref   # FIXED_REF_DIR -> external per-language reference (text-only datasets)
     hf jobs run \
         --flavor "${FLAVOR}" --timeout 8h --secrets HF_TOKEN ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${TTS_IMAGE}" \
         bash -c "
             ${RUN_EVAL_INJECT}
+            ${PROMPT_REF_SETUP}
             cd /app/index-tts && python run_eval.py \
                 --model_id=${MODEL_ID} \
                 --dataset_path=${DATASET_PATH} \
@@ -40,7 +43,7 @@ generate_stage() {
                 --device=cuda:0 \
                 --batch_size=${BATCH_SIZE} \
                 --max_eval_samples=${MAX_EVAL_SAMPLES} \
-                ${VOICE_CLONE_FLAG} &&
+                ${VOICE_CLONE_FLAG}${PROMPT_REF_ARGS} &&
             mkdir -p /results &&
             cp -r results/${MODEL_SAFE} /results/
         "

@@ -44,6 +44,20 @@ from run_eval_utils import (
 )
 
 
+def _pinned_revision(model_id):
+    """The commit model_id is pinned to in the injected hf-pin file (HF_PIN_FILE, else
+    /app/hf_pin/model_revisions.json), or None when unpinned / file absent (-> main).
+    Passed explicitly to from_pretrained so trust_remote_code resolution doesn't rely on the
+    wrapper's main->commit remap (which transformers 5.x remote-code loading mishandles)."""
+    import json
+    path = os.environ.get("HF_PIN_FILE") or "/app/hf_pin/model_revisions.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get(model_id)
+    except Exception:
+        return None
+
+
 def main(args):
     # Set seed for reproducibility (MOSS-TTS samples audio tokens).
     set_seed(args.seed)
@@ -55,10 +69,20 @@ def main(args):
         torch.backends.cuda.enable_mem_efficient_sdp(True)
 
     dtype = getattr(torch, args.dtype)
-    processor = AutoProcessor.from_pretrained(args.model_id, trust_remote_code=True)
+    # Load from a local snapshot of the pinned commit. Going through AutoProcessor/AutoModel on the
+    # hub id lets the hf-pin wrapper (scripts/hf_pin/sitecustomize.py), which remaps main->commit
+    # for downloads AND cache lookups, corrupt transformers 5.x remote-code (trust_remote_code)
+    # resolution: it returns the wrong class (a bare TokenizersBackend, or "Unrecognized processing
+    # class") instead of MossTTSDelayProcessor, because transformers' internal remote-code sub-fetches
+    # re-enter the wrapped hub functions at `main`. snapshot_download with an explicit revision is a
+    # wrapper no-op, and from_pretrained on a local dir reads the remote code from files directly,
+    # with no hub resolution for the wrapper to touch. (Same pattern as pivo/run_eval.py.)
+    from huggingface_hub import snapshot_download
+    model_dir = snapshot_download(args.model_id, revision=_pinned_revision(args.model_id))
+    processor = AutoProcessor.from_pretrained(model_dir, trust_remote_code=True)
     # The audio (de)tokenizer runs the vocoder; move it to the compute device.
     processor.audio_tokenizer = processor.audio_tokenizer.to(args.device)
-    model = AutoModel.from_pretrained(args.model_id, trust_remote_code=True, dtype=dtype).to(args.device)
+    model = AutoModel.from_pretrained(model_dir, trust_remote_code=True, dtype=dtype).to(args.device)
     model.eval()
     sampling_rate = int(processor.model_config.sampling_rate)  # 24000
     print(f"Loaded MOSS-TTS ({args.model_id}, sr={sampling_rate})")

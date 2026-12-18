@@ -39,12 +39,14 @@ generate_stage() {
     [[ "${INSTRUCT}" == "true" && -n "${VOICE_DESCRIPTION}" ]] && DESC_ARG=" --voice_description='${VOICE_DESCRIPTION}'"
     [[ "${VOICE_CLONE}" != "true" && "${INSTRUCT}" != "true" && -n "${FIXED_PROMPT_INDEX}" ]] \
         && FIXED_ARG=" --fixed_prompt_index=${FIXED_PROMPT_INDEX}"
+    set_prompt_ref   # FIXED_REF_DIR -> external per-language reference (text-only datasets)
     hf jobs run \
         --flavor "${FLAVOR}" --timeout 8h --secrets HF_TOKEN \
         --env PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True" ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${TTS_IMAGE}" \
         bash -c "
             ${RUN_EVAL_INJECT}
+            ${PROMPT_REF_SETUP}
             cd /app/auk && python run_eval.py \
                 --model_id=${MODEL_ID} \
                 --dataset_path=${DATASET_PATH} \
@@ -55,7 +57,7 @@ generate_stage() {
                 --max_attn_cost=${MAX_ATTN_COST} \
                 --duration_scale=${DURATION_SCALE} \
                 --max_eval_samples=${MAX_EVAL_SAMPLES} \
-                ${VOICE_CLONE_FLAG}${DESC_ARG}${FIXED_ARG} &&
+                ${VOICE_CLONE_FLAG}${DESC_ARG}${FIXED_ARG}${PROMPT_REF_ARGS} &&
             mkdir -p /results &&
             cp -r results/${MODEL_SAFE} /results/
         "

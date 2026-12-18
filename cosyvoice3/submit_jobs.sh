@@ -35,11 +35,13 @@ generate_stage() {
     local _ BATCH_SIZE LLM
     read -r _ BATCH_SIZE LLM <<< "${MODEL_CFG}"
     LLM="${LLM:-llm.pt}"
+    set_prompt_ref   # FIXED_REF_DIR -> external per-language reference (text-only datasets)
     hf jobs run \
         --flavor "${FLAVOR}" --timeout 8h --secrets HF_TOKEN ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${TTS_IMAGE}" \
         bash -c "
             ${RUN_EVAL_INJECT}
+            ${PROMPT_REF_SETUP}
             cd /app/cosyvoice3 && python run_eval.py \
                 --model_id=${MODEL_ID} \
                 --llm_checkpoint=${LLM} \
@@ -49,7 +51,7 @@ generate_stage() {
                 --device=cuda:0 \
                 --batch_size=${BATCH_SIZE} \
                 --max_eval_samples=${MAX_EVAL_SAMPLES} \
-                ${VOICE_CLONE_FLAG} &&
+                ${VOICE_CLONE_FLAG}${PROMPT_REF_ARGS} &&
             mkdir -p /results &&
             cp -r results/${MODEL_SAFE} /results/
         "
