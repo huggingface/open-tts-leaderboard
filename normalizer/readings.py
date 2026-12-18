@@ -59,16 +59,23 @@ def _named_date(day, month, year, lang):
 
 
 def _dates(text, lang, _):
-    if lang == "en":
-        return
     for m in _NUMERIC_DATE.finditer(text):
         a, separator, b, year = int(m[1]), m[2], int(m[3]), m[4]
+        if lang == "en":
+            # The references are day first, but "09/10" does not say so, and "September tenth" is how an American
+            # voice reads it. "23/09" can only be day first. A fraction ("1/4") has no zeros.
+            if separator == "/" and len(m[1]) == len(m[3]) == 2 and a <= 12 and b <= 31:
+                yield m.start(), m.end(), [f"{int(x)}/{int(y)}" + (f"/{year}" if year else "") for x, y in ((a, b), (b, a))]
+            continue
         if separator == "." and not year and lang != "de":
             continue  # "20.11" is a version
         yield m.start(), m.end(), _named_date(a, b, f"20{year}" if year and len(year) == 2 else year, lang)
     for m in _ISO_DATE.finditer(text):
         year, month, day = m[1], int(m[2]), int(m[3])
-        yield m.start(), m.end(), _named_date(day, month, year, lang)
+        if lang == "en":
+            yield m.start(), m.end(), [f"{month:02}/{day:02}/{year}", f"{day:02}/{month:02}/{year}"]
+        else:
+            yield m.start(), m.end(), _named_date(day, month, year, lang)
 
 
 _ITEMS = (_dates,)

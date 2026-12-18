@@ -24,6 +24,10 @@ def errors(reference, transcript, lang):
 
 CORRECT = {
     "en": [
+        ("Shipped: 09/10.", "Shipped September tenth."),
+        ("Shipped: 09/10.", "Shipped: the ninth of October."),
+        ("You were born on 07/04/1990.", "You were born on July fourth, nineteen ninety."),
+        ("The policy renews on 2026-12-01.", "The policy renews on December 1st, 2026."),
     ],
     "fr": [
         ("Déposé le 12/09/2026.", "Déposé le 12 septembre 2026."),
@@ -45,6 +49,8 @@ CORRECT = {
 
 WRONG = {
     "en": [
+        ("It opens on 23/09/2026.", "It opens on October ninth, 2026."),
+        ("Shipped: 09/10.", "Shipped October tenth."),
     ],
     "fr": [
         ("Déposé le 12/09/2026.", "Déposé le 12 octobre 2026."),
