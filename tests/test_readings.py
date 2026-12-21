@@ -11,11 +11,14 @@ import tempfile
 import unittest
 
 from normalizer import data_utils
+from normalizer.readings import prepare_components, reading_normalizer
 from normalizer.eval_utils import capped_error_rate, closest_references, default_multilingual, score_results
 
 
 def errors(reference, transcript, lang):
     normalize = data_utils.normalizer if lang == "en" else lambda t: data_utils.ml_normalizer(t, lang=lang)
+    reference, transcript = prepare_components(reference, transcript, lang)
+    normalize = reading_normalizer(reference, transcript, lang, normalize)
     closest, = closest_references([reference], [transcript], lang, normalize, default_multilingual(lang))
     ref, hyp = (normalize(t).replace("-", " ").split() for t in (closest, transcript))
     result = capped_error_rate([tuple(ref)], [tuple(hyp)], merge_compounds=True)
@@ -111,6 +114,95 @@ WRONG = {
 
 
 class ReadingsTest(unittest.TestCase):
+    def test_iso_date_has_one_calendar_meaning(self):
+        for reading in ["December first, twenty twenty-six", "the first of December 2026",
+                        "twenty twenty-six, December first", "2026-12-01", "December 1, 2026",
+                        "one December two thousand twenty-six", "01/12/2026"]:
+            with self.subTest(reading=reading):
+                self.assertEqual(errors("2026-12-01", reading, "en"), 0)
+        for reading in ["January twelfth 2026", "the twelfth of January 2026",
+                        "twenty twenty-six, January twelfth", "2026-01-12", "December first 2025"]:
+            with self.subTest(reading=reading):
+                self.assertGreater(errors("2026-12-01", reading, "en"), 0)
+        self.assertEqual(errors("2026-11-01", "November first 2026", "en"), 0)
+        self.assertGreater(errors("2026-11-01", "January eleventh 2026", "en"), 0)
+        self.assertGreater(errors("2026-11-01", "2026-01-11", "en"), 0)
+        self.assertEqual(errors("2027-06-30", "twenty twenty seven six thirty", "en"), 0)
+
+    def test_slash_dates_remain_ambiguous(self):
+        for reading in ["December first 2026", "January twelfth 2026"]:
+            self.assertEqual(errors("12/01/2026", reading, "en"), 0)
+
+    def test_range_component_errors(self):
+        for phrase, expected in [
+            ("twenty to twenty-five", 0), ("twenty through twenty-five", 0),
+            ("twenty twenty-five", 1), ("twenty and twenty-five", 1),
+            ("twenty to twenty-six", 1), ("twenty twenty-six", 2),
+            ("twenty-five", 2), ("two thousand and twenty-five", 3),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(errors("We need 20-25 volunteers.", f"We need {phrase} volunteers.", "en"), expected)
+
+    def test_version_component_errors(self):
+        for phrase, expected in [("1.2.3", 0), ("one point two point three", 0),
+                                 ("one dot two dot three", 0), ("one two three", 2),
+                                 ("one point two three", 1), ("one two four", 3)]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(errors("Version 1.2.3.", f"Version {phrase}.", "en"), expected)
+
+    def test_version_digits_and_other_numbers_in_the_sentence(self):
+        self.assertEqual(errors("Driver 535.129.03.", "Driver five hundred and thirty-five point one two nine point zero three.", "en"), 0)
+        self.assertEqual(errors("Version 1.2.3 uses 4.5 GB.",
+                                "Version one point two point three uses four point five GB.", "en"), 0)
+        self.assertEqual(errors("Kernel 6.5.0-14.", "Kernel six five zero fourteen.", "en"), 3)
+        ref = "Order 48213907 arrives in 3-5 days."
+        hyp = "Order four eight two one three nine zero seven arrives in three to five days."
+        self.assertEqual(prepare_components(ref, hyp, "en"), (ref, hyp))
+        self.assertEqual(errors(ref, hyp, "en"), 0)
+
+    def test_missing_range_connector_in_other_languages(self):
+        for lang, phrase in [("fr", "vingt vingt-cinq"), ("es", "veinte veinticinco"),
+                             ("pt", "vinte vinte e cinco"), ("de", "zwanzig fünfundzwanzig")]:
+            with self.subTest(lang=lang):
+                self.assertEqual(errors("20-25", phrase, lang), 1)
+                self.assertEqual(errors("20-25", "20-25", lang), 0)
+
+    def test_component_weights_in_score_results(self):
+        rows = [dict(audio_filepath=f"{i}.wav", text=r, pred_text=p, time=1, duration=1, asr_model="x")
+                for i, (r, p) in enumerate([("20-25", "twenty twenty-five"), ("1.2.3", "one two three")])]
+        with tempfile.TemporaryDirectory() as directory:
+            with open(os.path.join(directory, "MODEL_m_DATASET_d_en.jsonl"), "w", encoding="utf-8") as f:
+                f.writelines(json.dumps(row) + "\n" for row in rows)
+            _, results = score_results(directory, language="en")
+        self.assertEqual(next(iter(results.values()))["wer"], 37.5)  # (1 + 2) / (3 + 5)
+
+    def test_non_versions_keep_their_normalization(self):
+        for text in ["01.02.2027", "01.46.94.00.18", "1.000.000", "1.25", "CLM-04-8812"]:
+            self.assertEqual(prepare_components(text, text, "fr"), (text, text))
+
+    def test_separators_and_quantities_are_not_codes(self):
+        for lang, reference, transcript in [
+            ("en", "We need 20-25 volunteers.", "We need twenty twenty-five volunteers."),
+            ("pt", "Os assentos 12-15 ficam juntos.", "Os assentos 1215 ficam juntos."),
+            ("en", "Driver 535.129.03.", "Driver five three five one two nine zero three."),
+            ("de", "Kernel 6.5.0-14 ist installiert.", "Kernel 6.5.014 ist installiert."),
+            ("fr", "La ville compte 8 500 habitants.", "La ville compte huit cinq cents habitants."),
+            ("fr", "Il y a 1200 chaises.", "Il y a un deux zéro zéro chaises."),
+            ("pt", "O pedido é de 1200 crachás.", "O pedido é de um dois zero zero crachás."),
+            ("pt", "São 8 500 pessoas.", "São oito cinco zero zero pessoas."),
+        ]:
+            with self.subTest(reference=reference):
+                self.assertGreater(errors(reference, transcript, lang), 0)
+
+    def test_numeric_identifiers_still_allow_regrouping(self):
+        for lang, reference, transcript in [
+            ("pt", "O pedido 7741890.", "O pedido sete sete quatro um oito nove zero."),
+            ("fr", "Appelez le 01.46.94.00.18.", "Appelez le 0146940018."),
+            ("es", "El pago 3391-8820.", "El pago 33918820."),
+        ]:
+            with self.subTest(reference=reference):
+                self.assertEqual(errors(reference, transcript, lang), 0)
+
     def test_correct_readings_have_no_error(self):
         for lang, pairs in CORRECT.items():
             for reference, transcript in pairs:
@@ -127,6 +219,25 @@ class ReadingsTest(unittest.TestCase):
         text = "L'esame è il 22/05/2026."
         self.assertEqual(closest_references([text], ["L'esame è il 22 maggio 2026."], "it",
                                             lambda t: data_utils.ml_normalizer(t, lang="it"), True), [text])
+
+    def test_weight_and_cap_after_compound_folding(self):
+        # The first two words merge. With a second, correct one-word row the
+        # denominator is four, even when the first row hits its three-word cap.
+        for lang, ref, prediction in [
+            ("it", "auto strada per roma", "autostrada per milano"),
+            ("de", "auto bahn nach berlin", "autobahn nach bonn"),
+        ]:
+            for extra, expected in [("", 25.0), (" eins zwei drei vier", 75.0)]:
+                with self.subTest(lang=lang, extra=extra), tempfile.TemporaryDirectory() as directory:
+                    pairs = [(ref, prediction + extra), ("ok", "ok")]
+                    path = os.path.join(directory, f"MODEL_m_DATASET_d_{lang}.jsonl")
+                    with open(path, "w", encoding="utf-8") as f:
+                        for i, (text, pred) in enumerate(pairs):
+                            row = dict(audio_filepath=f"{i}.wav", text=text, pred_text=pred,
+                                       time=1, duration=1, asr_model="x")
+                            f.write(json.dumps(row) + "\n")
+                    _, results = score_results(directory, language=lang)
+                    self.assertEqual(next(iter(results.values()))["wer"], expected)
 
     def test_a_row_keeps_the_length_of_its_written_reference(self):
         rows = [{"audio_filepath": f"{i}.wav", "text": text, "pred_text": pred, "time": 1.0, "duration": 1.0, "asr_model": "x"}

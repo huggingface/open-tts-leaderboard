@@ -11,6 +11,10 @@ by another of its readings when the transcript is then closer. It never changes 
 original when no listed reading is closer, so it can only remove errors, for every model alike. A reading that is not
 listed (a wrong digit, a dropped cent, "-5 °C" without its sign) still counts in full.
 
+Before that search, prepare_components makes separators in ranges and software versions
+explicit. Component boundaries come from the transcript itself, never from splitting
+the digits of a single ASR number to match a reference.
+
 Languages: the five of gradium-hard-sentences. Any other language, or a text without such an item, is left as it is.
 """
 
@@ -20,6 +24,7 @@ from functools import lru_cache
 
 import num2words
 
+from normalizer.normalizer import _MONTHS, expand_ranges
 from normalizer.times_ordinals import roman_to_int
 
 LANGUAGES = ("en", "fr", "es", "pt", "de")
@@ -116,7 +121,12 @@ def _dates(text, lang, _):
     for m in _ISO_DATE.finditer(text):
         year, month, day = m[1], int(m[2]), int(m[3])
         if lang == "en":
-            yield m.start(), m.end(), [f"{month:02}/{day:02}/{year}", f"{day:02}/{month:02}/{year}"]
+            # ISO fixes the calendar date. English month names fold both
+            # "December first" and "the first of December" to the same key.
+            if 1 <= month <= 12 and 1 <= day <= 31:
+                ordinal = num2words.num2words(day, lang="en", to="ordinal")
+                named = f"{_MONTHS[month - 1]} {ordinal}"
+                yield m.start(), m.end(), [f"{named} {year}", f"{year} {named}", f"{day:02}/{month:02}/{year}"]
         else:
             yield m.start(), m.end(), _named_date(day, month, year, lang)
 
@@ -241,6 +251,54 @@ def _addresses(text, lang, transcript):
 _CODE = re.compile(r"(?<![\w.,/-])\+?\(?[A-Z0-9]+(?![a-z])(?:[\s\-/().]{1,2}[A-Z0-9]+(?![a-zà-ÿ]))*(?:-[a-z]{1,3}\b)?(?!\w)")
 
 
+# Numeric identifiers can look exactly like counts or ranges. Require a nearby
+# label for ambiguous forms, using only the written reference as evidence.
+_ID_LABEL = re.compile(
+    r"\b(?:pin|id|sms|code|order|payment|ticket|claim|account|confirmation|extension|tracking|phone|mobile|call|dial|text|"
+    r"commande|paiement|de compte|suivi|poste|appelez|référence|client|sinistre|saisissez|chiffres|"
+    r"pedido|pago|cuenta|incidencia|confirmación|extensión|referencia|llame|llámenos|marque|móvil|fax|teléfono|cliente|siniestro|"
+    r"pagamento|conta|chamado|confirmação|ramal|ligue|código|digite|sinistro|"
+    r"bestellung|zahlung|\w*nummer|anrufen|telefon|kundenservice)\b"
+    r"(?:\s+(?:is|number|ends|in|est|se|termine|par|le|es|el|termina|en|al|é|para|o|em|ist|lautet|endet|auf)){0,4}"
+    r"[ :]*$|(?:[#№]|\b(?:nr\.|n\.?[º°]|hashtag|numéro|número|almohadilla))\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_identifier(match, lang):
+    value = match[0]
+    # Dots separate version components, decimals or thousands. A French
+    # domestic phone number has a distinctive five-pair format.
+    if "." in value:
+        return bool(re.fullmatch(r"0\d(?:\.\d{2}){4}", value))
+    if re.search(r"[A-Z]-?\d|\d-?[A-Z]", value):
+        return True
+    if re.fullmatch(r"[A-Z]{2,}(?: \d+){2,}", value):
+        return True  # e.g. PO 4471 203
+    before = match.string[max(0, match.start() - 64):match.start()]
+    if re.search(r"(?<!\d)\d{1,3}-\d{1,3}$", value) and value.count("-") == 1:
+        return False  # short ranges, even after a label such as "order"
+    if _ID_LABEL.search(before):
+        return True
+    if re.search(r"\b(?:matrícula es|kennzeichen lautet) $", before, re.I):
+        return True
+    if re.fullmatch(r"\d+", value):
+        # Short numbers used for text messages and automated dial menus.
+        return bool(
+            re.search(r"\b(?:(?:sms|stop|baja|sair) (?:au|al|para)|geben sie dann|llame al \d+ o al) $", before, re.I)
+            or re.match(r" per SMS\b", match.string[match.end():], re.I)
+        )
+    if re.fullmatch(r"\d{2,5} \d{4,}", value):
+        return True  # grouped phone or account number
+    if re.fullmatch(r"[1-9]\d{0,2}(?: \d{3})+", value):
+        # A three-by-three phone number can also look like grouped thousands.
+        if lang == "es" and re.fullmatch(r"[6789]\d{2} \d{3} \d{3}", value):
+            return bool(re.search(r"\b(?:es el|al) $", before, re.I))
+        return bool(re.search(r"\b(?:número|teléfono|telefone|rufen)\b", before, re.I))
+    digits = re.sub(r"\D", "", value)
+    return len(digits) >= 7 and (value.startswith(("+", "(")) or bool(re.fullmatch(r"\d+(?:[ -]\d+){2,}", value)))
+
+
 def _codes(text, lang, transcript):
     """A phone number, an order number or a code: any grouping of its characters is right ("44 71", "four four seven
     one", "AB 4471" for "AB-4471"), as long as they are the same characters in the same order."""
@@ -249,10 +307,8 @@ def _codes(text, lang, transcript):
         characters = re.sub(r"[\W_]", "", m[0]).upper()
         if len(re.findall(r"\d", characters)) < 2 or len(characters) < 3 or _NUMERIC_DATE.fullmatch(m[0]) or _ISO_DATE.fullmatch(m[0]):
             continue
-        if re.fullmatch(r"\d{1,3}", m[0]) and re.match(r"\s[^\W\d_]", text[m.end():]):
-            continue  # "250 badges" may be a count, and "two five zero badges" is a wrong reading of it
-        if re.fullmatch(r"\d+(?:\.\d+)+", m[0]) and re.search(r"\b\d\b", m[0]):
-            continue  # "10.0.19045" is a version, where the points count; "01.23.45.67.89" is a phone number
+        if not _is_identifier(m, lang):
+            continue
         tokens = _transcript_tokens(transcript, lang) if tokens is None else tokens
         span = _same_characters(characters, tokens, plus=m[0].startswith("+"))
         if span:
@@ -282,6 +338,143 @@ def _same_characters(characters, tokens, plus):
             if not characters.startswith(said):
                 break
     return None
+
+
+# Three or more components distinguish versions from decimal quantities.
+# Leave calendar dates, grouped thousands and dotted phone numbers alone.
+_VERSION = re.compile(r"(?<![\w.])([vV]?)(\d+(?:\.\d+){2,})(?:-(\d+))?(?!\w|\.\d)")
+_INTEGER_RANGE = re.compile(r"(?<![\w.:/#-])([1-9]\d*)[-–]([1-9]\d*)(?![\w:/-]|[.,]\d)")
+
+
+def _version_parts(match):
+    value = match[2]
+    if not match[1] and (
+        re.fullmatch(r"\d{1,3}(?:\.\d{3})+|0\d(?:\.\d{2}){4}", value)
+        or re.fullmatch(r"\d{1,2}\.\d{1,2}\.(?:\d{2}|\d{4})", value)
+    ):
+        return []
+    return value.split(".")
+
+
+def prepare_components(reference, transcript, lang):
+    """Expose separators before normalization. Never infer a split inside a single number."""
+    if lang not in LANGUAGES or not re.search(r"\d[-–.]\d", reference):
+        return reference, transcript
+    dot = "dot" if lang == "en" else SYMBOL_NAMES[lang]["."][0]
+
+    def version(m):
+        parts = _version_parts(m)
+        if not parts:
+            return m[0]
+        # English strips leading zeros from "03", but preserves "0 3".
+        if lang == "en":
+            parts = [" ".join(part) if part.startswith("0") else part for part in parts]
+        suffix = (" dash " if lang == "en" else " - ") + m[3] if m[3] else ""
+        return (m[1] + " " if m[1] else "") + f" {dot} ".join(parts) + suffix
+
+    versions = [parts + ([m[3]] if m[3] else []) for m in _VERSION.finditer(reference)
+                if (parts := _version_parts(m))]
+    if versions:
+        reference = _VERSION.sub(version, reference)
+        transcript = _VERSION.sub(version, transcript)
+
+    ranges = []
+    if _INTEGER_RANGE.search(reference):
+        if lang == "en":
+            expanded = expand_ranges(reference)
+            ranges = [m.groups() for m in _INTEGER_RANGE.finditer(reference)
+                      if f"{m[1]} to {m[2]}" in expanded]
+        else:
+            def expand(m):
+                if int(m[1]) >= int(m[2]) or _is_identifier(m, lang):
+                    return m[0]
+                ranges.append(m.groups())
+                return f"{m[1]} {RANGE_WORD[lang]} {m[2]}"
+            reference = _INTEGER_RANGE.sub(expand, reference)
+            if ranges:
+                transcript = _INTEGER_RANGE.sub(
+                    lambda m: f"{m[1]} {RANGE_WORD[lang]} {m[2]}" if m.groups() in ranges else m[0], transcript)
+
+    if lang != "en" or not (versions or ranges):
+        return reference, transcript
+    # English number folding joins adjacent phrases ("twenty twenty-five" -> 2025).
+    # Keep only boundaries evidenced by separate numeric phrases in the ASR text.
+    tokens = _transcript_tokens(transcript, lang)
+    edits = {}
+    # A dotted component may itself be spoken in digits ("one two nine").
+    # Restrict the point alias to chains so nearby decimals stay intact.
+    if versions:
+        points = []
+        for token in tokens + [(0, 0, "", "")]:
+            if token[2].isdigit():
+                continue
+            if token[3] in ("point", "dot"):
+                points.append(token)
+                continue
+            if len(points) >= 2:
+                edits.update({(start, end): "dot" for start, end, _, _ in points})
+            points.clear()
+
+    for i, left in enumerate(tokens[:-1]):
+        if not left[2].isdigit():
+            continue
+        right = tokens[i + 1]
+        if (right[2].isdigit() and transcript[left[1]:right[0]].isspace()
+                and not (i and tokens[i - 1][2].isdigit())
+                and not (i + 2 < len(tokens) and tokens[i + 2][2].isdigit())):
+            if any(left[2] == low or right[2] == high for low, high in ranges):
+                edits[right[0], right[0]] = "\0"
+
+        # A version may contain both explicit and missing dots. Only split
+        # a run of the right size with all but at most one component matching.
+        for parts in versions:
+            pos = i
+            values = [left[2]]
+            boundaries = {}
+            while len(values) < len(parts) and pos + 1 < len(tokens):
+                end = tokens[pos][1]
+                pos += 1
+                if tokens[pos][3] in ("point", "dot"):
+                    pos += 1
+                if pos >= len(tokens) or not tokens[pos][2].isdigit():
+                    break
+                start, _, value, _ = tokens[pos]
+                gap = transcript[end:start].strip().lower()
+                if gap not in ("", "point", "dot", "."):
+                    break
+                if gap == "point":
+                    boundaries[tokens[pos - 1][0], tokens[pos - 1][1]] = "dot"
+                if not gap:
+                    boundaries[end, start] = "\0"
+                values.append(value)
+            if len(values) == len(parts) and sum(x != y for x, y in zip(values, parts)) <= 1:
+                edits.update(boundaries)
+    for (start, end), replacement in sorted(edits.items(), reverse=True):
+        transcript = transcript[:start] + replacement + transcript[end:]
+    return reference, transcript
+
+
+def reading_normalizer(reference, transcript, lang, normalize):
+    """Preserve field boundaries for explicit dates on English ISO rows only."""
+    if lang != "en" or not _ISO_DATE.search(reference):
+        return lambda text: normalize_components(text, normalize)
+
+    def normalize_date(text):
+        # Keep the historical numeric reading when the ASR spells out the
+        # numbers. If both sides contain ISO literals, compare all eight digits.
+        if explicit:
+            text = _ISO_DATE.sub(r"\1\2\3", text)
+        return normalize(text, preserve_date_fields=True)
+
+    explicit = bool(_ISO_DATE.search(transcript))
+    return lambda text: normalize_components(text, normalize_date)
+
+
+def normalize_components(text, normalize):
+    """A temporary boundary separates normalization calls and contributes no WER token."""
+    if "\0" not in text:
+        return normalize(text)
+    return " ".join(normalize(part) for part in text.split("\0"))
 
 
 # In this order: a range of times is split into its times before they are read.

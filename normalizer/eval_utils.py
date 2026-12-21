@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from kaldialign import batch_error_rate
 
-from normalizer.readings import closest_reference
+from normalizer.readings import LANGUAGES as READING_LANGUAGES, closest_reference, prepare_components, reading_normalizer
 
 
 # A row is untranscribed when stage 2 never filled it: stage 1 writes `"pred_text": ""` and
@@ -48,14 +48,19 @@ def capped_error_rate(references, predictions, merge_compounds=False, lengths=No
     return {"ins": ins, "del": dele, "sub": sub, "err_rate": errors / total if total else 0.0}
 
 
+def _word_pairs(references, predictions, multilingual):
+    """Apply the same word boundaries for row weights, reading selection and scoring."""
+    refs = [r.replace("-", " ") for r in references]
+    hyps = [p.replace("-", " ") for p in predictions]
+    return normalize_compound_pairs(refs, hyps) if multilingual else (refs, hyps)
+
+
 def closest_references(references: list[str], predictions: list[str], language: str, normalize: Callable[[str], str],
                         multilingual: bool) -> list[str]:
     """The raw references, each with its dates, amounts, codes ... in the reading its transcript is closest to (see
     normalizer/readings.py). Errors are counted the way score_results counts them."""
     def errors(reference, prediction):
-        ref, hyp = normalize(reference).replace("-", " "), normalize(prediction).replace("-", " ")
-        if multilingual:
-            (ref,), (hyp,) = normalize_compound_pairs([ref], [hyp])
+        (ref,), (hyp,) = _word_pairs([normalize(reference)], [normalize(prediction)], multilingual)
         r = batch_error_rate([tuple(ref.split())], [tuple(hyp.split())], merge_compounds=True)
         return r["ins"] + r["del"] + r["sub"]
     return [closest_reference(r, p, language, errors) for r, p in zip(references, predictions)]
@@ -457,13 +462,23 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             normalize = data_utils.normalizer
         else:
             normalize = lambda t: data_utils.ml_normalizer(t, lang=language)
-        # A row counts for the words of its reference as written, whichever reading it is scored against.
+        # Without alternative readings, capped_error_rate already uses the final folded
+        # reference length. Otherwise freeze that same length before choosing a reading.
         lengths = None
-        if not use_cer and not per_char:
-            lengths = [len(normalize(t).replace("-", " ").split()) for t in raw_references]
-            raw_references = closest_references(raw_references, raw_predictions, language, normalize, multilingual)
-        references = [normalize(t) for t in raw_references]
-        predictions = [normalize(t) for t in raw_predictions]
+        if not use_cer and not per_char and language in READING_LANGUAGES:
+            references, predictions, lengths = [], [], []
+            for ref, hyp in zip(raw_references, raw_predictions):
+                ref, hyp = prepare_components(ref, hyp, language)
+                fold = reading_normalizer(ref, hyp, language, normalize)
+                original, prediction = fold(ref), fold(hyp)
+                (weighted,), _ = _word_pairs([original], [prediction], multilingual)
+                lengths.append(len(weighted.split()))
+                (chosen,) = closest_references([ref], [hyp], language, fold, multilingual)
+                references.append(original if chosen == ref else fold(chosen))
+                predictions.append(prediction)
+        else:
+            references = [normalize(t) for t in raw_references]
+            predictions = [normalize(t) for t in raw_predictions]
 
         time = [datum["time"] for datum in manifest]
         duration = [datum["duration"] for datum in manifest]
@@ -505,12 +520,7 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             cer_unnormalized = None
             # Hyphens are inaudible: fold them to whitespace on both sides. ml_normalizer keeps
             # them, and num2words hyphenates e.g. French numerals ("dix-sept").
-            references = [r.replace("-", " ") for r in references]
-            predictions = [p.replace("-", " ") for p in predictions]
-            if multilingual:
-                # Pre-fold compound boundaries (e.g. German compounds); complements merge_compounds
-                # below, which also catches split compounds adjacent to other errors.
-                references, predictions = normalize_compound_pairs(references, predictions)
+            references, predictions = _word_pairs(references, predictions, multilingual)
             # merge_compounds=True so that split compounds (e.g. "white paper" vs "whitepaper")
             # count as 0 errors in either direction. Per-utterance errors are capped at the
             # reference length (see capped_error_rate).
