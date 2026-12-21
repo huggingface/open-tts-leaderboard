@@ -45,9 +45,11 @@ WHISPER_MODEL = ("openai/whisper-large-v3", "06f233fe06e710322aca913c1bc4249a0d7
 # Languages Whisper-large-v3 transcribes in every profile, mapped to Whisper's language code. Polish is here because
 # Qwen3-ASR misrecognizes Polish speech far more often: FLEURS test (758 clips), this repo's normalizer and scoring,
 # Qwen3-ASR 11.80% WER, Whisper 4.25%; Qwen3-ASR's report gives 12.54% (arXiv 2601.21337, A.2). ZTTS2-Eval also scores
-# Polish with Whisper. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their
+# Polish with Whisper. Czech, Finnish and Greek are here for the same reason: on the same OmniVoice audio from
+# Higgs-Multilingual-Eval Qwen3-ASR scores 14.6 / 18.7 / 19.8% WER and Whisper 4.6 / 3.2 / 6.5%, with Qwen3-ASR
+# garbling the words. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their
 # code unchanged.
-WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no"}
+WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no", "cs": "cs", "fi": "fi", "el": "el"}
 # Whisper's 448-token decoder window minus its 4 prompt tokens (ZTTS2's vLLM greedy pass is uncapped).
 ZTTS2_MAX_NEW_TOKENS = 444
 # Repetition-loop guard: a transcript of >= 60 UTF-8 bytes compressing > 2.4x is re-decoded with this.

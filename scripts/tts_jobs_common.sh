@@ -221,8 +221,8 @@ utmos_language() { [[ " ${UTMOS_LANGS} " == *" $1 "* ]]; }
 # which transcribe.py sends to Whisper-large-v3 in every profile) and Whisper-large-v3 (through ztts2, which
 # routes exactly these to it) for HIGGS_ML_WHISPER_LANGS. The 74 languages it introduces use Omnilingual ASR
 # (omniasr). Every other dataset keeps the leaderboard profile.
-HIGGS_ML_QWEN_LANGS="ar cs de el en es fa fi fr hi id it ja ko nl pl pt ro ru th tr vi yue zh"
-HIGGS_ML_WHISPER_LANGS="bg ca da fil he hr hu ms nb sk sv uk"
+HIGGS_ML_QWEN_LANGS="ar de en es fa fr hi id it ja ko nl pl pt ro ru th tr vi yue zh"
+HIGGS_ML_WHISPER_LANGS="bg ca cs da el fi fil he hr hu ms nb sk sv uk"
 asr_profile() {
     case "${DATASET_PATH##*/}" in
         ztts2_eval_mini) echo ztts2 ;;
