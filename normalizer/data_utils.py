@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 import num2words
 from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
@@ -32,6 +33,17 @@ _HEBREW_VOCALIZATION = re.compile("[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\
 def fold_hebrew(text):
     """Drop niqqud and cantillation marks, applied identically to references and ASR text."""
     return _HEBREW_VOCALIZATION.sub("", text)
+
+
+# Latin texts mark vowel length with a macron (ā ē ī ō ū) and sometimes a breve. In Higgs-Multilingual-Eval 97 of the
+# 100 Latin references carry them, but ASR output never does, so every word with a long vowel would count as an error.
+_LATIN_QUANTITY_MARKS = {"\u0304", "\u0306"}
+
+
+def fold_latin(text):
+    """Drop macrons and breves, applied identically to references and ASR text."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed if c not in _LATIN_QUANTITY_MARKS))
 
 
 class MultilingualNormalizer(BasicMultilingualTextNormalizer):
@@ -97,6 +109,8 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
             return persian_normalizer(s)
         if lang == "he":
             s = fold_hebrew(s)
+        if lang == "la":
+            s = fold_latin(s)
         # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
         # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
         s = expand_math_operators(s, lang)
