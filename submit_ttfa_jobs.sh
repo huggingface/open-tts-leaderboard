@@ -269,6 +269,9 @@ TTFA_TARGETS=(
     "higgs|higgs|bezzam/evals-higgs|bosonai/higgs-tts-3-4b|--host=127.0.0.1 --port=${SGLANG_PORT}"
     # Streams one chunk per passage; CUDA runs the WebGPU bundle, TTFA_DEVICE=cpu the LiteRT bundle (both in the image).
     "scyllasband|scyllasband|${SCYLLASBAND_SPACE:-spybyscript/evals-scyllasband}|spybyscript/scyllasband|"
+    # Pokka 1.0 and Pokka Mini: native Rust CUDA (libcuda.so.1, no Docker Space) and SIMD CPU streaming.
+    "pokka|pokka-tts||bgub/pokka|--variant=pokka --language=${TTFA_LANG}"
+    "pokka-mini|pokka-tts||bgub/pokka|--variant=mini --language=${TTFA_LANG}"
 )
 if ${PHONON_SELECTED}; then
     TTFA_TARGETS+=(
