@@ -182,7 +182,9 @@ dataset_splits() {
 OPT_IN_DATASETS="ztts2_mini_itw"
 # Datasets without prompt audio: skipped in voice-clone mode.
 TEXT_ONLY_DATASETS="gradium"
-# Voice-cloning benchmarks: skipped in fixed-voice mode (VOICE_CLONE=false), so they only run when cloning.
+# Voice-cloning benchmarks: skipped in fixed-voice mode (VOICE_CLONE=false), except for
+# the exception below. Higgs-Multilingual-Eval runs a fixed voice only on the 74 languages that no other
+# dataset covers (the ones not in HIGGS_ML_QWEN_LANGS / HIGGS_ML_WHISPER_LANGS), so those get a fixed-voice score too.
 CLONE_ONLY_DATASETS="higgs_ml"
 DATASETS=""
 for _name in ${DATASET_NAMES}; do
@@ -586,7 +588,12 @@ run_pipeline() {
             # Text-only datasets have no reference audio to clone from: fixed-voice runs only.
             [[ "${CLONE}" == "true" && " ${TEXT_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]] && continue
             # Clone-only datasets: not run with a fixed voice.
-            [[ "${CLONE}" != "true" && " ${CLONE_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]] && continue
+            if [[ "${CLONE}" != "true" && " ${CLONE_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]]; then
+                # Higgs-Multilingual-Eval: fixed voice only for languages no other dataset covers.
+                if [[ "${DATASET_NAME}" != "higgs_ml" || " ${HIGGS_ML_QWEN_LANGS} ${HIGGS_ML_WHISPER_LANGS} " == *" ${ASR_LANG} "* ]]; then
+                    continue
+                fi
+            fi
             # Skip combos the model can't do at all — synthesizing Chinese with an English-only
             # checkpoint produces English-phoneme gibberish and a meaningless (>100%) CER.
             if ! supports_language "${ASR_LANG}"; then
