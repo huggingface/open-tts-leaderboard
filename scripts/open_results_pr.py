@@ -358,8 +358,7 @@ def run_scoring(model_dir, model_id, manifests_by_language, sim_backend):
             if line.strip() and not line.startswith("Filtering models by id:"):
                 print(f"  {line}")
         for key, value in results.items():
-            # Keyed "<model> | <dataset id>"; only the dataset half is used, since the model half
-            # is rebuilt from the file name and mangles hyphenated namespaces (k2-fsa/OmniVoice).
+            # This call scores a single model, so only the dataset half of the key is needed.
             scored[key.split("|", 1)[1].strip()] = value
         print(f"  [{language}] scored {len(manifests)} manifest(s) (multilingual={multilingual})")
     return scored
