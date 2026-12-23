@@ -278,6 +278,20 @@ UTMOS_LANGUAGES = {"en"}
 UTMOS_COLUMN_LANGUAGES = {"en", "zh", "fr"}
 
 
+def sim_suffix_of(fp: str):
+    """Return the backend suffix for a SIM fork, or None for a plain manifest."""
+    stem = os.path.basename(fp).removesuffix(".jsonl")
+    return next((s for s in SIM_BACKEND_SUFFIXES if stem.endswith(f"_{s}")), None)
+
+
+def canonical_manifest(name: str):
+    """Path with any SIM-backend suffix removed, retaining the dataset variant."""
+    head, base = os.path.split(name)
+    stem = base.removesuffix(".jsonl")
+    suffix = sim_suffix_of(name)
+    return os.path.join(head, (stem.removesuffix(f"_{suffix}") if suffix else stem) + ".jsonl")
+
+
 def read_utmos(manifest_path: str, manifest: list):
     """Mean UTMOS from the `UTMOS_<stem>.json` sidecar written by transformers/score_utmos.py."""
     stem = os.path.basename(manifest_path).removesuffix(".jsonl")
@@ -361,18 +375,6 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
     result_files = list(glob.glob(f"{directory}/**/*.jsonl", recursive=True))
     result_files = list(sorted(result_files))
 
-    # Keep exactly one SIM manifest family — see the `sim_backend` arg.
-    def _sim_suffix_of(fp: str):
-        stem = os.path.basename(fp).removesuffix(".jsonl")
-        return next((s for s in SIM_BACKEND_SUFFIXES if stem.endswith(f"_{s}")), None)
-
-    def _canonical(name):
-        """Path with any SIM-backend suffix removed — the identity of a (model, dataset) manifest."""
-        head, base = os.path.split(name)
-        stem = base.removesuffix(".jsonl")
-        suffix = _sim_suffix_of(name)
-        return os.path.join(head, (stem.removesuffix(f"_{suffix}") if suffix else stem) + ".jsonl")
-
     # Reject unknown names rather than silently reporting the other SIM scale ($SIM_BACKEND is
     # otherwise unvalidated).
     if sim_backend not in ("xvector",) + SIM_BACKEND_SUFFIXES:
@@ -387,7 +389,7 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
         # (e.g. fixed-voice models, which have no SIM stage).
         by_canonical = defaultdict(dict)
         for fp in result_files:
-            by_canonical[_canonical(fp)][_sim_suffix_of(fp)] = fp
+            by_canonical[canonical_manifest(fp)][sim_suffix_of(fp)] = fp
         chosen = []
         for variants in by_canonical.values():
             if sim_backend in variants:
@@ -397,7 +399,7 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
                 sim_unavailable.add(variants[None])
         result_files = sorted(chosen)
     else:
-        result_files = [fp for fp in result_files if _sim_suffix_of(fp) is None]
+        result_files = [fp for fp in result_files if sim_suffix_of(fp) is None]
 
     # Filter files belonging to a specific model id
     if model_id is not None and model_id != "":
@@ -411,8 +413,8 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
     # Compared by basename with any SIM-backend suffix stripped from both sides, so callers can
     # name the plain manifests whichever SIM family is scored.
     if manifests:
-        wanted = {os.path.basename(_canonical(m)) for m in manifests}
-        result_files = [fp for fp in result_files if os.path.basename(_canonical(fp)) in wanted]
+        wanted = {os.path.basename(canonical_manifest(m)) for m in manifests}
+        result_files = [fp for fp in result_files if os.path.basename(canonical_manifest(fp)) in wanted]
 
     # Check if any result files were found
     if len(result_files) == 0:

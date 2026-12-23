@@ -29,16 +29,17 @@ from normalizer import eval_utils  # noqa: E402
 RESULTS_BUCKET = "hf-audio/tts_leaderboard_h200"
 
 
-def has_local_results(results_dir, model_id, manifests=None):
+def has_local_results(results_dir, model_id, manifests=None, sim_backend="wavlm_seed_tts"):
     """Whether `results_dir` already holds manifests for `model_id` (same match as score_results)."""
     model_safe = model_id.replace("/", "-")
     found = [
         fp for fp in glob.glob(os.path.join(results_dir, "**", "*.jsonl"), recursive=True)
-        if f"/{model_safe}/" in fp or f"MODEL_{model_safe}_DATASET_" in fp
+        if (f"/{model_safe}/" in fp or f"MODEL_{model_safe}_DATASET_" in fp)
+        and eval_utils.sim_suffix_of(fp) in (None, sim_backend)
     ]
     if manifests:
-        wanted = {os.path.basename(m).removesuffix(".jsonl") for m in manifests}
-        found = [fp for fp in found if any(os.path.basename(fp).startswith(w) for w in wanted)]
+        wanted = {os.path.basename(eval_utils.canonical_manifest(m)) for m in manifests}
+        found = [fp for fp in found if os.path.basename(eval_utils.canonical_manifest(fp)) in wanted]
     return bool(found)
 
 
@@ -84,7 +85,9 @@ if __name__ == "__main__":
     sync_group.add_argument("--no_sync", action="store_true", help="Never sync from the bucket.")
     args = parser.parse_args()
 
-    if args.sync or (not args.no_sync and not has_local_results(args.results_dir, args.model_id, args.manifests)):
+    if args.sync or (not args.no_sync and not has_local_results(
+        args.results_dir, args.model_id, args.manifests, args.sim_backend
+    )):
         sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
         from open_results_pr import sync_bucket  # noqa: E402
 
