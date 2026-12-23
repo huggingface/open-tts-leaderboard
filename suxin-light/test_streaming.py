@@ -3,8 +3,7 @@
 
 Loads the pinned ONNX from --checkpoint_path (default: the local snapshot used in development)
 and checks that the TTFA path emits the first sentence/clause before generation finishes, while
-the package's synthesize_long / first-chunk-hold path does not. Default graph here is still the
-CPU INT8 file (SUXIN_DEVICE=cpu override); official quality uses zh_en-suxin-light.fixedT1024.onnx.
+the package's synthesize_long / first-chunk-hold path does not.
 
   PYTHONPATH=scripts python3 suxin-light/test_streaming.py \
       --checkpoint_path /tmp/suxin_light_models/TEQUILA123-suxin-light
