@@ -400,12 +400,12 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
         result_files = [fp for fp in result_files if _sim_suffix_of(fp) is None]
 
     # Filter files belonging to a specific model id
-    if model_id is not None and model_id != "":
+    model_safe = model_id.replace("/", "-") if model_id else None
+    if model_safe:
         print("Filtering models by id:", model_id)
-        model_id = model_id.replace("/", "-")
         result_files = [
             fp for fp in result_files
-            if f"/{model_id}/" in fp or f"MODEL_{model_id}_DATASET_" in fp
+            if f"/{model_safe}/" in fp or f"MODEL_{model_safe}_DATASET_" in fp
         ]
 
     # Compared by basename with any SIM-backend suffix stripped from both sides, so callers can
@@ -420,19 +420,19 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
 
     # Utility function to parse the file path and extract model id, dataset path, dataset name and split
     def parse_filepath(fp: str):
-        model_index = fp.find("MODEL_")
-        fp = fp[model_index:]
-        ds_index = fp.find("DATASET_")
-        model_id = fp[:ds_index].replace("MODEL_", "").rstrip("_")
-        author_index = model_id.find("-")
-        model_id = model_id[:author_index] + "/" + model_id[author_index + 1 :]
+        stem = os.path.basename(fp).removesuffix(".jsonl")
+        file_model, _, dataset_id = stem.removeprefix("MODEL_").partition("_DATASET_")
+        # Flattening k2-fsa/OmniVoice loses the location of the slash. Prefer the
+        # caller's Hub ID only when it matches this particular manifest.
+        if model_id and "/" in model_id and file_model == model_safe:
+            file_model = model_id
+        else:
+            file_model = file_model.replace("-", "/", 1)
 
-        ds_fp = fp[ds_index:]
-        dataset_id = ds_fp.replace("DATASET_", "").removesuffix(".jsonl")
         # Drop the SIM-backend suffix so dataset ids are the same whichever family is scored.
         for suffix in SIM_BACKEND_SUFFIXES:
             dataset_id = dataset_id.removesuffix(f"_{suffix}")
-        return model_id, dataset_id
+        return file_model, dataset_id
 
     # Compute WER results per dataset, and RTFx over all datasets
     from normalizer import data_utils
