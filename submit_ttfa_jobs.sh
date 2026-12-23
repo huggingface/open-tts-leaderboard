@@ -286,6 +286,11 @@ if ${PHONON_SELECTED}; then
     )
 fi
 
+# NeuTTS Mini 1 uses a native CPU engine.
+if [[ "${TTFA_DEVICE}" == cpu ]]; then
+    TTFA_TARGETS+=("neutts-mini|neutts-mini||neuphonic/neutts-mini-1|--language=${TTFA_LANG} --threads=8")
+fi
+
 # Backends whose run_eval.py has no --voice_clone flag at all; passing one would be an error.
 NO_CLONE_FLAG=(
     inflect-nano
