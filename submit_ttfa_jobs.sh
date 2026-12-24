@@ -248,7 +248,7 @@ TTFA_TARGETS=(
     "sanotts-amy|sanotts||ampixa/sanoTTS|--voice=amy --threads=1"
     "sanotts-heart-nano|sanotts||ampixa/sanoTTS|--voice=heart-nano --threads=1"
     # C++ CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh stealth-tts
-    # No Space: python:3.12 + pip install from stealth-tts/job_image.sh. Streams; --threads=1 as in the eval.
+    # No Space: python:3.12 + pip install stealth-tts==0.1.0 from stealth-tts/job_image.sh. Streams; --threads=1 as in the eval.
     "stealth-tts|stealth-tts||shadow-line/stealth-tts|--threads=1"
     # ONNX Runtime CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh pawp-tts-1.5m
     # No Space: python:3.12-slim + pip install from pawp_tts/job_image.sh. Bounded-halo streaming runner,
