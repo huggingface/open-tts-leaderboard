@@ -17,8 +17,8 @@ from run_eval_utils import (add_common_args, load_done_entries, load_tts_dataset
                             open_manifest, output_paths, pending_batches, set_seed, warm_up, wav_rel_path, write_entry)
 
 MODEL_ID = "shadow-line/stealth-tts"
-# Last Hub revision that ships the prebuilt Linux kernels. Weights and front end match 789f112.
-MODEL_REVISION = "5ed777547e5aac8f927d018ce565281fec931c35"
+# Current Hub revision: same weights and front end as 789f112, plus the prebuilt Linux kernels.
+MODEL_REVISION = "e77cf19a9a6b8afd74b004438934ff88ec1fdf4b"
 
 
 def load(model_id, revision):
