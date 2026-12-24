@@ -14,7 +14,8 @@ DEFAULT_STAGES="generate transcribe utmos"       # no SIM (fixed voice)
 RUN_EVAL_INJECT="$(inject_run_eval)"
 SUPPORTED_LANGUAGES="en"
 
-# ── Stage 1: TTS generation, one sample at a time on the host CPU of the h200 flavor (run_eval.py refuses a GPU) ──
+# ── Stage 1: TTS generation, one sample at a time on the host CPU of the h200 flavor (run_eval.py refuses a GPU).
+# The pinned revision loads the prebuilt Linux C++ kernels. ──
 generate_stage() {
     hf jobs run \
         --flavor "${FLAVOR}" --timeout "${GEN_TIMEOUT}" --secrets HF_TOKEN ${NAMESPACE_ARG} \

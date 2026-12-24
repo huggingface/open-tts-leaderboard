@@ -1,6 +1,7 @@
-"""Open TTS Leaderboard stage 1 for stealth-tts (CPU only): one text at a time through the model repo's runtime,
+"""Open TTS Leaderboard stage 1 for stealth-tts (CPU only): one text at a time through the model repo's C++ runtime,
 NumPy BLAS capped at --threads. Each row's `time` covers text processing and synthesis; --ttfa_probe streams."""
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -16,26 +17,28 @@ from run_eval_utils import (add_common_args, load_done_entries, load_tts_dataset
                             open_manifest, output_paths, pending_batches, set_seed, warm_up, wav_rel_path, write_entry)
 
 MODEL_ID = "shadow-line/stealth-tts"
-MODEL_REVISION = "789f112d2bd7d4c6394a5740e64b79d5c6775031"
+# Last Hub revision that ships the prebuilt Linux kernels. Weights and front end match 789f112.
+MODEL_REVISION = "5ed777547e5aac8f927d018ce565281fec931c35"
 
 
 def load(model_id, revision):
-    """-> (runtime, text -> token ids, text -> ids of its first 3 words or None, sample rate, parameter count)."""
+    """-> (runtime, text -> token ids, text -> ids of its first 3 words or None, sample rate, parameter count, library path)."""
     from huggingface_hub import snapshot_download
     d = os.path.abspath(model_id) if os.path.isdir(model_id) else snapshot_download(model_id, revision=revision)
     os.environ.update(FE_DATA=f"{d}/fe")
     sys.path.insert(0, f"{d}/engine")
     import torch  # only to read the checkpoint and build the fixed band matrices
     from en_frontend import Frontend
-    from np_runtime import NpRuntime
+    from native_runtime import NativeRuntime, prebuilt
     ck = torch.load(f"{d}/model.pt", map_location="cpu")
-    m, fe = NpRuntime(ck["cfg"], ck["model"]), Frontend()
+    lib = prebuilt()
+    m, fe = NativeRuntime(ck["cfg"], ck["model"]), Frontend()
     lut, vocab = {s: i for i, s in enumerate(ck["src_ids"])}, json.load(open(f"{d}/vocab.json"))["vocab"]
     ids = lambda src: [lut[i] for i in src]
     ph = lambda s: [vocab[c] for c in s if c in vocab]
     to_ids = lambda t: ids([0] + ph("".join(ch.phonemes for ch in fe(t))) + [0])
     prefix = lambda t: (lambda s: None if s is None else ids([0] + ph(s)))(fe.prefix(t, 3))
-    return m, to_ids, prefix, ck["cfg"]["sr"], sum(v.numel() for v in ck["model"].values())
+    return m, to_ids, prefix, ck["cfg"]["sr"], sum(v.numel() for v in ck["model"].values()), lib
 
 
 def main(a):
@@ -46,8 +49,10 @@ def main(a):
     pools = [p.get("num_threads") for p in threadpool_info() if p.get("user_api") == "blas"]
     if not pools or any(n != a.threads for n in pools):
         raise RuntimeError(f"could not cap NumPy's BLAS pool at {a.threads} thread(s): {pools}")
-    m, to_ids, prefix, sr, params = load(a.model_id, a.revision)
-    print(f"Loaded {a.model_id}@{a.revision} ({params:,} params, {sr} Hz, BLAS threads {a.threads}, NumPy runtime)")
+    m, to_ids, prefix, sr, params, lib = load(a.model_id, a.revision)
+    lib_sha = hashlib.sha256(lib.read_bytes()).hexdigest()
+    print(f"Loaded {a.model_id}@{a.revision} ({params:,} params, {sr} Hz, BLAS threads {a.threads}, "
+          f"C++ runtime {lib.name} sha256 {lib_sha})")
     paths = output_paths(a)
     dataset = load_tts_dataset(a)
 
@@ -67,8 +72,8 @@ def main(a):
         run_probe(stream_gen, [{"text": dataset[i][a.text_column]} for i in sample_indices(a.ttfa_probe, len(dataset))],
                   model_id=a.model_id, dataset_path=a.dataset_path, dataset_config=a.dataset, split=a.split,
                   out_dir=paths.model_dir, n=a.ttfa_probe,
-                  extra={"device": "cpu", "runtime": "numpy (np_runtime)", "threads": a.threads,
-                         "revision": a.revision})
+                  extra={"device": "cpu", "runtime": "native (libkernels)", "threads": a.threads,
+                         "revision": a.revision, "library": lib.name, "library_sha256": lib_sha})
         return
 
     done = load_done_entries(paths.manifest_path, a.resume)
