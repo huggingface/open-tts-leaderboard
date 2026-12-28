@@ -12,10 +12,8 @@ RUN_EVAL_INJECT="$(inject_run_eval)"
 # ── Voice mode ───────────────────────────────────────────────────────────────
 # VoXtream3 is a zero-shot model: it always speaks in the voice of a prompt clip. The toggle picks which:
 #   VOICE_CLONE=true   each sample clones its own prompt_audio -> SIM stage runs.
-#   VOICE_CLONE=false  (default) one built-in voice per language: for English the example voice of
-#                      the voxtream package (assets/audio/english_<VOXTREAM3_VOICE>.flac), for the
-#                      others the one the demo offers (herimor/voxtream3-prompts,
-#                      <language>/<VOXTREAM3_VOICE>.flac); SIM is skipped.
+#   VOICE_CLONE=false  (default) one built-in voice per language, the one the demo offers
+#                      (herimor/voxtream3-prompts, <language>/<VOXTREAM3_VOICE>.flac); SIM is skipped.
 SUPPORTS_VOICE_CLONE=true
 VOXTREAM3_VOICE="${VOXTREAM3_VOICE:-male}"   # male | female; used only when VOICE_CLONE=false
 # FIXED_REF_DIR (see tts_jobs_common.sh) replaces the built-in voice with ref_<lang>.wav; the prompt's

@@ -9,11 +9,10 @@ text through the front end of its language, so the language of the split is pass
 
 Voice cloning (`--voice_clone`) speaks each sample in the voice of its `prompt_audio`, which is
 encoded inside the timed call; outputs get a `_voice_clone` suffix. The default
-(`--no-voice_clone`) uses one built-in voice per language, or the clip given with
-`--prompt_audio_path`: for English the example voice the package carries
-(`assets/audio/english_<voice>.flac`), for the other languages the one the demo offers
-(`<language>/<voice>.flac` of herimor/voxtream3-prompts). A built-in voice is encoded once, before
-the timed loop, as the demo ships its voices encoded; SIM is skipped.
+(`--no-voice_clone`) uses one built-in voice per language, the one the demo offers
+(`<language>/<voice>.flac` of herimor/voxtream3-prompts), or the clip given with
+`--prompt_audio_path`. A built-in voice is encoded once, before the timed loop, as the demo ships
+its voices encoded; SIM is skipped.
 
 Batched generation. On a GPU a minibatch of `--batch_size` texts (default 32) is generated together
 by `voxtream.batch.BatchSpeechGenerator`: one frame loop for all of them, each text with its own
@@ -57,11 +56,9 @@ from run_eval_utils import (
 # Dataset language code -> the code VoXtream3 lists the language under, where they differ.
 LANGUAGE_CODES = {"zh": "cmn"}
 
-# The built-in voices of the demo: <language>/<male|female>.flac for each of the 80 languages.
+# The built-in voices of the demo: <language>/<male|female>.flac for each of the 80 languages. The
+# streaming (TTFA) evaluation speaks with the English one.
 VOICES_REPO = "herimor/voxtream3-prompts"
-# The built-in voices that come with the `voxtream` package instead: the English example voices of
-# its README, which the streaming (TTFA) evaluation runs with as well.
-PACKAGE_VOICES = {"en": "assets/audio/english_{voice}.flac"}
 
 
 def main(args):
@@ -153,8 +150,6 @@ def main(args):
     if not args.voice_clone:
         if args.prompt_audio_path:
             fixed_prompt_path = Path(args.prompt_audio_path)
-        elif language in PACKAGE_VOICES:
-            fixed_prompt_path = Path(find_file(PACKAGE_VOICES[language].format(voice=args.voice)))
         else:
             from huggingface_hub import hf_hub_download
 
@@ -373,7 +368,7 @@ if __name__ == "__main__":
         default="male",
         choices=["male", "female"],
         help="--no-voice_clone only: which built-in voice of the language to speak with "
-             "(English: the example voice of the package; other languages: herimor/voxtream3-prompts).",
+             "(herimor/voxtream3-prompts).",
     )
     parser.add_argument(
         "--prompt_audio_path",

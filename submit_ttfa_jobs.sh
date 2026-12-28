@@ -225,8 +225,7 @@ TTFA_TARGETS=(
     "vibevoice_realtime|vibevoice_realtime|bezzam/evals-vibevoice|microsoft/VibeVoice-Realtime-0.5B|"
     "voxcpm2|voxcpm2|bezzam/evals-voxcpm|openbmb/VoxCPM2|"
     # GPU only (PyTorch). Streams: generate_stream yields one 80 ms Mimi frame at a time. The built-in English
-    # voice (the example voice of the voxtream package, assets/audio/english_male.flac) is encoded once, before
-    # the clock.
+    # voice (en/male.flac of herimor/voxtream3-prompts) is encoded once, before the clock.
     "voxtream3|voxtream3|${VOXTREAM3_SPACE:-herimor/evals-voxtream3}|herimor/voxtream3|--language=${TTFA_LANG}"
     # The same model on the package's CPU path: llama.cpp on the q8_0 GGUF files of the model repo (the only
     # precision published, so a quantized variant of the GPU entry's model), 8 threads (--threads).
