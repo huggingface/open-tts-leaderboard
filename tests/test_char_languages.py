@@ -33,6 +33,7 @@ class CharLanguagesTest(unittest.TestCase):
         "my": ("မြန်မာနိုင်ငံသည် အရှေ့တောင်အာရှတွင် တည်ရှိသည်။", "မြန်မာနိုင်ငံသည်အရှေ့တောင်အာရှတွင်တည်ရှိသည်"),
         "km": ("ខ្ញុំចូលចិត្តភាសាខ្មែរ។ សួស្តី", "ខ្ញុំ ចូលចិត្ត ភាសាខ្មែរ សួស្តី"),
         "th": ("ผมชอบภาษาไทย มากครับ", "ผม ชอบ ภาษาไทยมากครับ"),
+        "umb": ("tete alume vosi vakapa ombota", "tetealume vosi vaka pa ombota"),
     }
 
     def test_spacing_is_not_an_error(self):

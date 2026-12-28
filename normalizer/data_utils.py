@@ -46,6 +46,14 @@ def fold_latin(text):
     return unicodedata.normalize("NFC", "".join(c for c in decomposed if c not in _LATIN_QUANTITY_MARKS))
 
 
+# Kikamba is written with ũ and ĩ in some sources and plain u and i in others. In Higgs-Multilingual-Eval the references
+# use plain vowels while the ASR writes the tilde ones, so every such word would count as an error.
+def fold_kamba(text):
+    """Drop all combining marks (tilde vowels), applied identically to references and ASR text."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed if unicodedata.category(c) != "Mn"))
+
+
 class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     """BasicMultilingualTextNormalizer with optional number normalization.
 
@@ -111,6 +119,8 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
             s = fold_hebrew(s)
         if lang == "la":
             s = fold_latin(s)
+        if lang == "kam":
+            s = fold_kamba(s)
         # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
         # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
         s = expand_math_operators(s, lang)
