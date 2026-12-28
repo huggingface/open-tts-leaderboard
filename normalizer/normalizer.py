@@ -154,6 +154,7 @@ class EnglishNumberNormalizer:
             "third": (3, "rd"),
             "fifth": (5, "th"),
             "twelfth": (12, "th"),
+            "ninth": (9, "th"),  # "nine" + "th" below would be "nineth"
             **{
                 name + ("h" if name.endswith("t") else "th"): (value, "th")
                 for name, value in self.ones.items()
@@ -669,22 +670,33 @@ _MONTH_DAY = re.compile(rf"\b{_MONTH} (?:the )?{_DAY}\b(?: (\d{{4}})\b)?")      
 _MONTH_DAY_YEAR_FUSED = re.compile(rf"\b{_MONTH} (\d{{1,2}})((?:19|20)\d{{2}})\b")
 
 
-def fold_month_dates(s: str) -> str:
+def fold_month_dates(s: str, *, preserve_fields=False) -> str:
     """Normalized text: a day-and-month date read either way folds to one form, shared with numeric dates.
 
     "the fourteenth of march", "march fourteenth" and "14 march" are the same date, as is "14/03"
     (see expand_date_runs): all fold to the joined numbers day, month (and year) -> "143" /
     "1432026". Run after the number normalizer, so spoken ordinals are already "14th".
     """
+    if preserve_fields:
+        # The number normalizer writes a standalone 1 as "one".
+        s = re.sub(rf"\b{_MONTH} one\b", r"\1 1st", s)
+        s = re.sub(rf"\bone (?:of )?{_MONTH}\b", r"1st \1", s)
+
+    def date_key(day, month, year):
+        # ISO references must distinguish e.g. 11 January from 1 November.
+        if preserve_fields:
+            return f"day{int(day)}month{_MONTHS.index(month) + 1}{year or ''}"
+        return f"{int(day)}{_MONTHS.index(month) + 1}{year or ''}"
+
     def repl(match: Match[str]) -> str:
         a, b, year = match.groups()
         day, month = (a, b) if a.isdigit() else (b, a)
         if month == "may" and not year and not re.search(r"\d(st|nd|rd|th)\b|\bof\b", match.group()):
             return match.group()  # "5 may be": the verb, not the month
-        return f"{int(day)}{_MONTHS.index(month) + 1}{year or ''}"
+        return date_key(day, month, year)
     def fused(match: Match[str]) -> str:
         month, day, year = match.groups()
-        return match.group() if not 1 <= int(day) <= 31 else f"{int(day)}{_MONTHS.index(month) + 1}{year}"
+        return match.group() if not 1 <= int(day) <= 31 else date_key(day, month, year)
     s = _MONTH_DAY_YEAR_FUSED.sub(fused, s)
     return _MONTH_DAY.sub(repl, _DAY_OF_MONTH.sub(repl, s))
 
@@ -977,7 +989,7 @@ class EnglishTextNormalizer:
         # Multi-word compound mappings — defined in english_abbreviations.py
         self.compound_words = english_compound_normalizer
 
-    def __call__(self, s: str):
+    def __call__(self, s: str, *, preserve_date_fields=False):
         s = _OCLOCK_RAW.sub("oclock", s)  # "o'clock" as one token (folded below)
         s = expand_math_symbols(s)  # math operators to spoken words, before "−" folds to a hyphen
         s = _CENTS.sub(r"\1 cents ", s)  # "50¢" read out, so it folds to "¢50" like a spoken "cents"
@@ -1015,7 +1027,7 @@ class EnglishTextNormalizer:
         s = _PENCE.sub(lambda m: f"£{m.group(1)}.{int(m.group(2)):02d}", s)  # "£7 and 50 pence" -> "£7.50"
         s = _GEQ_VARIANT.sub(r"\1 than or equal to", s)  # "greater or equal to" -> "greater than or equal to"
         s = fold_time_readings(s, "en")  # "world war i" -> "world war one", as it is read
-        s = fold_month_dates(s)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
+        s = fold_month_dates(s, preserve_fields=preserve_date_fields)  # "fourteenth of march" / "march fourteenth" -> one form, as numeric dates
         s = _OCLOCK.sub(r"\g<1>00", s)  # "six o'clock" ("6 oclock") -> "600", as "6:00"
 
         # now remove prefix/suffix symbols that are not preceded/followed by numbers

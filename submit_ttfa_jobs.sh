@@ -247,6 +247,9 @@ TTFA_TARGETS=(
     "sanotts-heart|sanotts||ampixa/sanoTTS|--voice=heart --threads=1"
     "sanotts-amy|sanotts||ampixa/sanoTTS|--voice=amy --threads=1"
     "sanotts-heart-nano|sanotts||ampixa/sanoTTS|--voice=heart-nano --threads=1"
+    # NumPy CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh stealth-tts
+    # No Space: python:3.12 + pip install from stealth-tts/job_image.sh. Streams; --threads=1 as in the eval.
+    "stealth-tts|stealth-tts||shadow-line/stealth-tts|--threads=1"
     # ONNX Runtime CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh pawp-tts-1.5m
     # No Space: python:3.12-slim + pip install from pawp_tts/job_image.sh. Bounded-halo streaming runner,
     # first chunk 60 ms; --threads=1 as in the eval so TTFA is independent of host cores.
@@ -259,9 +262,12 @@ TTFA_TARGETS=(
     "tiny-voca-m2|tiny-voca||n4ze3m/tiny-voca|--voice=M2 --threads=1"
     # CPU: TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh suxin-light
     # Same Space image as quality via suxin-light/job_image.sh (empty space field). CPU jobs do
-    # not redo apt-get. CUDA still swaps onnxruntime-gpu at job start. Sentence/clause streaming
-    # (first piece immediate); --threads=1 (quality submit_jobs.sh defaults to 4). One-sentence
-    # prompts have nothing to stream.
+    # not redo apt-get (INT8, fixed_input_len=0). CUDA still swaps onnxruntime-gpu at job start
+    # and auto-selects the fixedT1024 graph (T=1024 frames / 256 phonemes per ONNX run;
+    # over-budget sentences are sub-chunked when fixed_input_len=256) with
+    # --cudnn_conv_algo_search EXHAUSTIVE.
+    # Sentence/clause streaming (first piece immediate); --threads=1 (quality submit_jobs.sh
+    # defaults to 4). One-sentence prompts have nothing to stream.
     "suxin-light|suxin-light||TEQUILA123/suxin-light|--threads=1"
     # HTTP CLIENTS of an inference server the job starts itself (see the preamble in submit_one);
     # --server_pid makes a dead server fail the wait immediately.
@@ -269,6 +275,9 @@ TTFA_TARGETS=(
     "higgs|higgs|bezzam/evals-higgs|bosonai/higgs-tts-3-4b|--host=127.0.0.1 --port=${SGLANG_PORT}"
     # Streams one chunk per passage; CUDA runs the WebGPU bundle, TTFA_DEVICE=cpu the LiteRT bundle (both in the image).
     "scyllasband|scyllasband|${SCYLLASBAND_SPACE:-spybyscript/evals-scyllasband}|spybyscript/scyllasband|"
+    # Pokka 1.0 and Pokka Mini: native Rust CUDA (libcuda.so.1, no Docker Space) and SIMD CPU streaming.
+    "pokka|pokka-tts||bgub/pokka|--variant=pokka --language=${TTFA_LANG}"
+    "pokka-mini|pokka-tts||bgub/pokka|--variant=mini --language=${TTFA_LANG}"
 )
 if ${PHONON_SELECTED}; then
     TTFA_TARGETS+=(
@@ -278,6 +287,11 @@ if ${PHONON_SELECTED}; then
         "phonon-6.8m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-6.8m-en||"
         "phonon-13.3m-en|phonon|${PHONON_083_SPACE:-bezzam/evals-phonon}|gradium/phonon-13.3m-en||"
     )
+fi
+
+# NeuTTS Mini 1 uses a native CPU engine.
+if [[ "${TTFA_DEVICE}" == cpu ]]; then
+    TTFA_TARGETS+=("neutts-mini|neutts-mini||neuphonic/neutts-mini-1|--language=${TTFA_LANG} --threads=8")
 fi
 
 # Backends whose run_eval.py has no --voice_clone flag at all; passing one would be an error.
@@ -300,6 +314,7 @@ NO_CLONE_FLAG=(
     qwen3tts-fast
     scyllasband
     sanotts
+    stealth-tts
     supertonic
     suxin-light
     tiny-voca

@@ -87,6 +87,9 @@ class DatesTest(unittest.TestCase):
         self.assertDiffer("en", "It opens on March 14th.", "It opens on March fifteenth.")
         self.assertSame("en", "We may 5 later", "we may 5 later")  # the verb "may" is left alone
 
+    def test_ninth_is_an_ordinal(self):
+        self.assertSame("en", "09/10/2026", "the ninth of October 2026", "October ninth 2026")
+
     def test_voicing_the_separator_is_an_error(self):
         # Reading the "/" or "-" aloud ("slash", "dash") is a defect and must not match.
         self.assertDiffer(
