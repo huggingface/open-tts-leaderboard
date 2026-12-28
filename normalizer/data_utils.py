@@ -83,6 +83,10 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     def __call__(self, s, lang=None):
         if lang == "fa":
             return persian_normalizer(s)
+        if lang == "tr":
+            # str.lower() turns "İ" into "i" + U+0307, so "İkinci" and "ikinci" would be different words. "I" stays
+            # with str.lower(): "I" to "ı" breaks "Io'da" / "ioda", and "Io" and "Irak" are the only references with it.
+            s = s.replace("İ", "i")
         # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
         # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
         s = expand_math_operators(s, lang)

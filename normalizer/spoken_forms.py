@@ -55,6 +55,7 @@ UNITS = {
     "cs": {"%": "procent"},
     "ro": {"%": "la sută"},
     "el": {"%": "τοις εκατό"},
+    "tr": {"kg": "kilogram", "km": "kilometre", "TL": "lira"},
     "ru": {"%": "процентов", "км/ч": "километров в час", "миль/ч": "миль в час", "кв. км": "квадратных километров"},
 }
 DIGIT_ONLY = {"m", "mi", "L", "ha", "hp", "min"}
@@ -129,6 +130,9 @@ VARIANTS = {
            "chilometri ora": "chilometri orari", "chilometro ora": "chilometri orari"},
     "pl": {"procenta": "procent"},
     "cs": {"procenta": "procent"},
+    "tr": {"kilo": "kilogram", "kg": "kilogram", "km": "kilometre", "tl": "lira",
+           # "360 km'lik" / "360 kmlik" read "kilometrelik".
+           "km lik": "kilometrelik", "kmlik": "kilometrelik", "kilometre lik": "kilometrelik"},
     "ru": {"процента": "процентов", "процент": "процентов", "километра": "километров",
            "километров ч": "километров в час", "км ч": "километров в час", "миль ч": "миль в час"},
 }
@@ -213,6 +217,9 @@ def _compiled(lang):
 def expand_written_forms(text: str, lang: str) -> str:
     """Raw text: units and symbols after a number, and abbreviations, to their spoken words."""
     unit_re, abbreviations, _ = _compiled(lang)
+    if lang == "tr":
+        # The percent sign is written and read before the number: "%32" is "yüzde 32".
+        text = re.sub(r"%\s?(?=\d)", " yüzde ", text)
     for pattern, spoken in abbreviations:
         text = pattern.sub(f" {spoken} ", text)
     if unit_re is not None:
