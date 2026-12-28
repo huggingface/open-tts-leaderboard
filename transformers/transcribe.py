@@ -30,7 +30,8 @@ ZTTS2_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar",
 # so the same ASR scores a given language wherever it appears. The remaining ZTTS2 languages go to
 # Whisper. Keeping Qwen3 on exactly the languages our other panels use avoids silently mixing two
 # ASR systems' per-language accuracy, at the cost of diverging from ZTTS2-Eval's published panels.
-ZTTS2_QWEN_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar", "hi", "tr",
+# Polish and Turkish go to Whisper on every dataset (WHISPER_LANGS).
+ZTTS2_QWEN_LANGS = {"en", "zh", "de", "es", "fr", "it", "ja", "ko", "ru", "pt", "ar", "hi",
                     "id", "th", "nl", "vi", "cs", "fi", "el", "ro", "fa"}
 # Pass the language hint for every ZTTS2 Qwen3-routed language — matches how the leaderboard
 # profile invokes Qwen3-ASR for CV3 / MiniMax / Neyshekar (`language = args.asr_language or None`),
@@ -41,9 +42,10 @@ WHISPER_MODEL = ("openai/whisper-large-v3", "06f233fe06e710322aca913c1bc4249a0d7
 # Languages Whisper-large-v3 transcribes in every profile, mapped to Whisper's language code. Polish is here because
 # Qwen3-ASR misrecognizes Polish speech far more often: FLEURS test (758 clips), this repo's normalizer and scoring,
 # Qwen3-ASR 11.80% WER, Whisper 4.25%; Qwen3-ASR's report gives 12.54% (arXiv 2601.21337, A.2). ZTTS2-Eval also scores
-# Polish with Whisper. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their
-# code unchanged.
-WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no"}
+# Polish with Whisper. Turkish is here for the same reason: FLEURS dev (338 clips, 145 sentences), same scoring,
+# Qwen3-ASR 7.71% WER, Whisper 5.23%; Qwen3-ASR's report gives 9.47%. fil and nb appear only in ZTTS2-Eval and need
+# Whisper's own codes. Other languages pass their code unchanged.
+WHISPER_LANGS = {"pl": "pl", "tr": "tr", "fil": "tl", "nb": "no"}
 # Whisper's 448-token decoder window minus its 4 prompt tokens (ZTTS2's vLLM greedy pass is uncapped).
 ZTTS2_MAX_NEW_TOKENS = 444
 # Repetition-loop guard: a transcript of >= 60 UTF-8 bytes compressing > 2.4x is re-decoded with this.

@@ -202,7 +202,8 @@ expand_datasets() {
 
 utmos_language() { [[ " ${UTMOS_LANGS} " == *" $1 "* ]]; }
 # ZTTS2-Eval Mini lines are transcribed with ZTTS2-Eval's ASR choice (transcribe.py --asr_profile ztts2:
-# Whisper-large-v3 / Qwen3-ASR routed per language); every other dataset keeps Qwen3-ASR.
+# Whisper-large-v3 / Qwen3-ASR routed per language); every other dataset keeps Qwen3-ASR, except for
+# the languages in WHISPER_LANGS.
 asr_profile() { if [[ "${DATASET_PATH##*/}" == "ztts2_eval_mini" ]]; then echo ztts2; else echo leaderboard; fi; }
 stage_enabled() { [[ " ${STAGES} " == *" $1 "* ]]; }
 
