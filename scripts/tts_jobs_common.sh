@@ -185,9 +185,9 @@ TEXT_ONLY_DATASETS="gradium"
 # Voice-cloning benchmarks: skipped in fixed-voice mode (VOICE_CLONE=false), except for
 # the exception below. Higgs-Multilingual-Eval runs a fixed voice only on the 74 languages that no other
 # dataset covers (the ones not in HIGGS_ML_QWEN_LANGS / HIGGS_ML_WHISPER_LANGS), so those get a fixed-voice score too,
-# plus the languages that only one other dataset covers (HIGGS_ML_FIXED_EXTRA_LANGS), so each has at least two fixed-voice splits.
+# plus the languages that only one or two other datasets cover (HIGGS_ML_FIXED_EXTRA_LANGS), so each has at least three fixed-voice splits.
 CLONE_ONLY_DATASETS="higgs_ml"
-HIGGS_ML_FIXED_EXTRA_LANGS="bg ca da fil he hr hu ms nb sk sv yue"
+HIGGS_ML_FIXED_EXTRA_LANGS="bg ca cs da el fa fi fil he hr hu ms nb ro sk sv uk yue"
 DATASETS=""
 for _name in ${DATASET_NAMES}; do
     [[ " ${OPT_IN_DATASETS} " == *" ${_name} "* ]] || DATASETS+="${DATASETS:+ }${_name}"
