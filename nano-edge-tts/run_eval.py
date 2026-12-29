@@ -1,10 +1,10 @@
 """
 TTS synthesis for the Open TTS Leaderboard (nano-edge-tts-standalone backend, stage 1).
 
-A 3.27M-parameter English model distilled from Kokoro-82M, using Kokoro's front end and voices
+A 3.26M-parameter English model distilled from Kokoro-82M, with its own front end and Kokoro's voices
 (https://huggingface.co/drmhse/nano-edge-tts-standalone). Fixed voice, so no stage 3 (SIM).
   --device cuda  (submit_jobs.sh default) --batch_size texts per batch (tts.batch); the front end (text -> phonemes,
-                 CPU) runs in --frontend_workers processes, one batch ahead of the GPU. A batch's time is the wall time
+                 CPU) runs in --frontend_workers threads, one batch ahead of the GPU. A batch's time is the wall time
                  from waiting for its phonemes to its audio on the CPU, so the sum is the run's generation time.
   --device cpu   one sample at a time on --threads CPU threads (1: RTFx independent of the host)
 """
@@ -34,7 +34,7 @@ from run_eval_utils import (
 )
 
 SAMPLING_RATE = 24_000
-MODEL_FILES = ("nano_tts.py", "config.json", "nano-tts.safetensors")
+MODEL_FILES = ("nano6.py", "nano6.aew", "nano6.en", "lib/linux-x86_64/libnano6.so", "lib/linux-x86_64/libnano6_cuda.so")
 
 
 def load_model(model_id, device="cpu"):
@@ -43,21 +43,6 @@ def load_model(model_id, device="cpu"):
     nano_tts = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nano_tts)
     return nano_tts.load(folder=os.path.dirname(paths[0]), device=device)
-
-
-_fe = None
-
-
-def _fe_init(model_id, lang):
-    """Front-end worker: the model on the CPU, used only for text -> (ids, tags) chunks."""
-    global _fe
-    torch.set_num_threads(1)
-    _fe = (load_model(model_id), lang)
-    _fe[0].phonemize("Warm up.", lang)
-
-
-def _fe_run(text):
-    return _fe[0].phonemize(text, _fe[1])
 
 
 def main(args):
@@ -74,8 +59,7 @@ def main(args):
           f"batch={args.batch_size})")
     print_model_size(tts)
     lang = args.voice[0]  # a = American, b = British English
-    tts.voice(args.voice)  # load the voice and front end before anything is timed
-    tts.phonemize("Warm up.", lang)
+    tts("Warm up.", args.voice)  # load the voice and front end before anything is timed
 
     def synth_one(text):
         start = time.perf_counter()
@@ -83,7 +67,7 @@ def main(args):
         return audio, time.perf_counter() - start
 
     def synth_streaming(text, early_stop=False):
-        """TTFA probe: first audio is the first block of tts.stream (the blocks joined equal tts(text))."""
+        """TTFA probe: first audio is the first block of tts.stream."""
         first, parts = None, []
         for block in tts.stream(text, voice=args.voice, speed=args.speed):
             parts.append(block)
@@ -146,20 +130,18 @@ def main(args):
 
 
 def generate_batched(args, tts, dataset, done_entries, dataset_dir_name, model_dir, manifest_file, lang):
-    """GPU: batches of --batch_size texts through tts.synth_batch; phonemes come from a process pool one batch ahead."""
-    import multiprocessing as mp
-    from concurrent.futures import ProcessPoolExecutor
+    """GPU: batches of --batch_size texts through tts.say; phonemes come from a thread pool one batch ahead."""
+    from concurrent.futures import ThreadPoolExecutor
 
-    bs, row = args.batch_size, tts.voice(args.voice)
+    bs = args.batch_size
     starts = pending_batches(dataset, bs, done_entries, dataset_dir_name)
-    pool = ProcessPoolExecutor(args.frontend_workers, mp.get_context("spawn"), _fe_init, (args.model_id, lang))
-    submit = lambda k: (pool.map(_fe_run, dataset[starts[k]:starts[k] + bs][args.text_column], chunksize=4)
+    pool = ThreadPoolExecutor(args.frontend_workers)
+    submit = lambda k: (pool.map(lambda text: tts.phonemize(text, lang), dataset[starts[k]:starts[k] + bs][args.text_column])
                         if k < len(starts) else None)
 
     def synth(texts, chunks):
-        items = [(t, ids, tags, row[min(len(ids) - 3, len(row) - 1)], args.speed, 0)
-                 for t, cs in enumerate(chunks) for ids, tags in cs]
-        return tts.synth_batch(items, len(texts), max_batch=bs, fixed_shapes=False)
+        audio = iter(tts.say(sum(chunks, []), [args.voice] * sum(map(len, chunks)), args.speed, args.seed, pcm=True))
+        return [np.concatenate([next(audio) for _ in cs]) for cs in chunks]
 
     for k in range(min(args.warmup_steps, len(starts))):  # untimed; every sample is regenerated below
         batch = dataset[starts[k]:starts[k] + bs]
@@ -192,7 +174,7 @@ if __name__ == "__main__":
                         help="A Kokoro-82M English voice: af_*/am_* (American) or bf_*/bm_* (British).")
     parser.add_argument("--speed", type=float, default=1.0, help="Speech speed multiplier.")
     parser.add_argument("--threads", type=int, default=1, help="CPU threads (1 for the leaderboard).")
-    parser.add_argument("--frontend_workers", type=int, default=8, help="--device cuda: front-end processes.")
+    parser.add_argument("--frontend_workers", type=int, default=8, help="--device cuda: front-end threads.")
     add_common_args(parser, batch_size=1)
     args = parser.parse_args()
     print("*" * 100)
