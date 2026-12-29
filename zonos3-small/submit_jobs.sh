@@ -10,7 +10,7 @@ TTS_SPACE="${TTS_SPACE:-Zyphra/evals-zonos3-small}"
 # gen FLAVOR (h200) is set centrally in tts_jobs_common.sh for RTFx comparability — don't override.
 RUN_EVAL_INJECT="$(inject_run_eval)"
 DEFAULT_STAGES="generate transcribe sim utmos komos"   # + KOMOS (Korean MOS): runs on the ko splits only
-ZONOS3_PRECISION="${ZONOS3_PRECISION:-q8}"            # q8 (~73 GiB VRAM, Δ 0.001 CE vs bf16) or nvfp4
+ZONOS3_PRECISION="${ZONOS3_PRECISION:-nvfp4}"         # nvfp4 (~40 GiB VRAM, matches QAT training) or q8
 
 # VOICE_CLONE=true: zero-shot voice cloning + SIM; false (default) = built-in default voice.
 SUPPORTS_VOICE_CLONE=true

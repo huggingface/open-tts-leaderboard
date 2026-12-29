@@ -75,11 +75,18 @@ def main(args):
     set_seed(args.seed)
     device_index = int(args.device.split(":")[1]) if ":" in args.device else 0
     is_probe = args.ttfa_probe != 0
-    max_streams = 1 if is_probe else args.batch_size
-    kv_pages = args.kv_pages or (512 if is_probe else max(1024, args.batch_size * 64))
+    has_voice = args.voice_clone or bool(args.voice)
+    ref_twin = int(has_voice and args.reference_cfg > 1.0)
+    instr_twin = int(bool(args.instructions) and args.instruction_cfg > 1.0)
+    tag_twin = int(args.tag_cfg > 1.0)
+    slots_per_req = 1 + ref_twin + instr_twin
+    min_slots = 1 + ref_twin + instr_twin + tag_twin
+    max_streams = min_slots if is_probe else max(args.batch_size * slots_per_req, min_slots)
+    kv_pages = args.kv_pages or (max(512, max_streams * 256) if is_probe else max(1024, max_streams * 64))
 
     norm_lang = resolve_textnorm_language(args.language)
-    print(f"Loading {args.model_id} (precision={args.precision}, max_streams={max_streams}, kv_pages={kv_pages})")
+    print(f"Loading {args.model_id} (precision={args.precision}, max_streams={max_streams}, kv_pages={kv_pages}, "
+          f"pauses={args.pauses}, cfg=({args.reference_cfg}, {args.instruction_cfg}, {args.tag_cfg}))")
     print(f"TTS model size: 61.00B parameters (3.90B active)")
     print(f"language={args.language} -> textnorm={norm_lang}")
 
@@ -123,9 +130,13 @@ def main(args):
                     job["text"],
                     voices=voices,
                     instructions=args.instructions,
+                    pauses=args.pauses,
                     language=norm_lang,
                     sampling={"seed": args.seed},
                     max_seconds=args.max_seconds,
+                    reference_cfg=args.reference_cfg,
+                    instruction_cfg=args.instruction_cfg,
+                    tag_cfg=args.tag_cfg,
                 )
                 try:
                     for event in stream:
@@ -203,9 +214,13 @@ def main(args):
                             text,
                             voices=voices,
                             instructions=args.instructions,
+                            pauses=args.pauses,
                             language=norm_lang,
                             sampling={"seed": args.seed},
                             max_seconds=args.max_seconds,
+                            reference_cfg=args.reference_cfg,
+                            instruction_cfg=args.instruction_cfg,
+                            tag_cfg=args.tag_cfg,
                         )
                     )
                 except ValueError as e:
@@ -254,8 +269,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_id", type=str, default="Zyphra/ZONOS3-Small")
     parser.add_argument("--language", type=str, default="en", help="ASR language code of the split (e.g. 'en', 'zh').")
-    parser.add_argument("--precision", type=str, default="q8", choices=("q8", "nvfp4", "bf16"),
-                        help="Expert weight precision (default: q8, 1x Hopper GPU).")
+    parser.add_argument("--precision", type=str, default="nvfp4", choices=("nvfp4", "q8", "bf16"),
+                        help="Expert weight precision (default: nvfp4, matching QAT training; 1x Hopper GPU).")
+    parser.add_argument("--pauses", action=argparse.BooleanOptionalAction, default=True,
+                        help="Include the ⟨pauses⟩ marker in speech prompts (default: True, matching production).")
+    parser.add_argument("--reference_cfg", type=float, default=1.4,
+                        help="Voice-reference CFG scale in [1, 5] (1 = off; default: 1.4).")
+    parser.add_argument("--instruction_cfg", type=float, default=2.0,
+                        help="Instruction CFG scale in [1, 5] (1 = off; default: 2.0).")
+    parser.add_argument("--tag_cfg", type=float, default=1.5,
+                        help="Bracket-tag CFG scale in [1, 5] (1 = off; default: 1.5).")
     parser.add_argument("--voice", type=str, default=None,
                         help="Optional reference clip for fixed-voice mode (--no-voice_clone); default: model built-in voice.")
     parser.add_argument("--instructions", type=str, default=None,
