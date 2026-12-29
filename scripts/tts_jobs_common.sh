@@ -184,8 +184,10 @@ OPT_IN_DATASETS="ztts2_mini_itw"
 TEXT_ONLY_DATASETS="gradium"
 # Voice-cloning benchmarks: skipped in fixed-voice mode (VOICE_CLONE=false), except for
 # the exception below. Higgs-Multilingual-Eval runs a fixed voice only on the 74 languages that no other
-# dataset covers (the ones not in HIGGS_ML_QWEN_LANGS / HIGGS_ML_WHISPER_LANGS), so those get a fixed-voice score too.
+# dataset covers (the ones not in HIGGS_ML_QWEN_LANGS / HIGGS_ML_WHISPER_LANGS), so those get a fixed-voice score too,
+# plus the languages that only one other dataset covers (HIGGS_ML_FIXED_EXTRA_LANGS), so each has at least two fixed-voice splits.
 CLONE_ONLY_DATASETS="higgs_ml"
+HIGGS_ML_FIXED_EXTRA_LANGS="bg ca da fil he hr hu ms nb sk sv yue"
 DATASETS=""
 for _name in ${DATASET_NAMES}; do
     [[ " ${OPT_IN_DATASETS} " == *" ${_name} "* ]] || DATASETS+="${DATASETS:+ }${_name}"
@@ -590,7 +592,9 @@ run_pipeline() {
             # Clone-only datasets: not run with a fixed voice.
             if [[ "${CLONE}" != "true" && " ${CLONE_ONLY_DATASETS} " == *" ${DATASET_NAME} "* ]]; then
                 # Higgs-Multilingual-Eval: fixed voice only for languages no other dataset covers.
-                if [[ "${DATASET_NAME}" != "higgs_ml" || " ${HIGGS_ML_QWEN_LANGS} ${HIGGS_ML_WHISPER_LANGS} " == *" ${ASR_LANG} "* ]]; then
+                if [[ "${DATASET_NAME}" != "higgs_ml" ||
+                      ( " ${HIGGS_ML_QWEN_LANGS} ${HIGGS_ML_WHISPER_LANGS} " == *" ${ASR_LANG} "* &&
+                        " ${HIGGS_ML_FIXED_EXTRA_LANGS} " != *" ${ASR_LANG} "* ) ]]; then
                     continue
                 fi
             fi
