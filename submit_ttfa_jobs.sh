@@ -237,6 +237,8 @@ TTFA_TARGETS=(
     # backbone gguf/zonos3-ptq.gguf), with its own CPU image; run_eval.py --device cpu starts the server and streams
     # /v2/generate from it. CPU only:  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh zonos3-mini-ggml
     "zonos3-mini-ggml|zonos3-mini|${ZONOS3_MINI_GGML_SPACE:-Zyphra/evals-zonos3-mini-cpu}|Zyphra/ZONOS3-Mini|--language=${TTFA_LANG}|ggml"
+    # Hopper GPU only (CuTe DSL sm_90a kernels; defaults to h200). Streams through zonos3.Engine.speak.
+    "zonos3-small|zonos3-small|${ZONOS3_SMALL_SPACE:-Zyphra/evals-zonos3-small}|Zyphra/ZONOS3-Small|--language=${TTFA_LANG}"
     # ONNX Runtime CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh pivo
     # --threads=1 (not the cgroup quota): the model card's setting and the fastest (see pivo/submit_jobs.sh).
     # Timestamps the first 10 ms frame of PiVo's own iter_audio; the g2p_en fallback is inside the clock.
@@ -367,6 +369,9 @@ submit_one() {
     if [[ "${backend}" == fishaudio-drama-3 && -z "${TTFA_FLAVOR:-}" && "${TTFA_DEVICE}" != cpu ]]; then
         FLAVOR=h200
         echo "NOTE: ${model_id} runs on h200 (FP8 experts are unsupported on ${TTFA_GPU_FLAVOR})."
+    elif [[ "${backend}" == zonos3-small && -z "${TTFA_FLAVOR:-}" && "${TTFA_DEVICE}" != cpu ]]; then
+        FLAVOR=h200
+        echo "NOTE: ${model_id} runs on h200 (CuTe DSL sm_90a kernels require Hopper, unsupported on ${TTFA_GPU_FLAVOR})."
     fi
     # Sidecar suffix: engine first (when the target names one), then always the flavor.
     local sidecar_suffix="${engine:+__${engine}}__${FLAVOR}"
@@ -485,6 +490,12 @@ submit_one() {
             source /opt/ZONOS3-Mini/servers/sgl/scripts/env.sh"
             fi
             ;;
+        zonos3-small)
+            if [[ "${FLAVOR}" != h200 ]]; then
+                echo "ERROR: Zyphra/ZONOS3-Small (CuTe DSL sm_90a kernels) does not run on ${FLAVOR}; use TTFA_FLAVOR=h200." >&2
+                return 1
+            fi
+            ;;
         voxtral-tts)
             # See voxtral-tts/submit_jobs.sh: the forward-compat libcuda must stay unset on h200,
             # or every StageEngineCoreProc dies at init_device() with CUDA error 803.
@@ -566,6 +577,8 @@ for target in "${TTFA_TARGETS[@]}"; do
     echo "Submitting TTFA probe: ${model_id}  (label=${label}, backend=${backend}, log: ${log})"
     [[ "${backend}" == fishaudio-drama-3 && -z "${TTFA_FLAVOR:-}" && "${TTFA_DEVICE}" != cpu ]] &&
         echo "  NOTE: ${model_id} runs on h200, not ${FLAVOR}: its FP8 experts need sm_89+."
+    [[ "${backend}" == zonos3-small && -z "${TTFA_FLAVOR:-}" && "${TTFA_DEVICE}" != cpu ]] &&
+        echo "  NOTE: ${model_id} runs on h200, not ${FLAVOR}: its CuTe DSL kernels need Hopper (sm_90a)."
     ( submit_one "${backend}" "${space}" "${model_id}" "${extra}" "${engine}" ) > "${log}" 2>&1 &
     # Exact log path: two targets can share a model id (one per engine).
     PIDS+=("$!"); TAGS+=("${label}"); MIDS+=("${model_id}"); LOGS+=("${log}")
