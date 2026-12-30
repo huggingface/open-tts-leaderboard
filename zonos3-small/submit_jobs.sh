@@ -47,7 +47,7 @@ generate_stage() {
 
 # ── Models: "model_id batch_size" (CLI args override) ────────────────────────
 MODEL_CONFIGS=(
-    "Zyphra/ZONOS3-Small 32"
+    "Zyphra/ZONOS3-Small 64"
 )
 [[ $# -gt 0 ]] && MODEL_CONFIGS=("$@")
 

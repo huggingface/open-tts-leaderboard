@@ -82,7 +82,7 @@ def main(args):
     slots_per_req = 1 + ref_twin + instr_twin
     min_slots = 1 + ref_twin + instr_twin + tag_twin
     max_streams = min_slots if is_probe else max(args.batch_size * slots_per_req, min_slots)
-    kv_pages = args.kv_pages or (max(512, max_streams * 256) if is_probe else max(1024, max_streams * 64))
+    kv_pages = args.kv_pages or (max(512, max_streams * 256) if is_probe else max(1024, min(4096, max_streams * 64)))
 
     norm_lang = resolve_textnorm_language(args.language)
     print(f"Loading {args.model_id} (precision={args.precision}, max_streams={max_streams}, kv_pages={kv_pages}, "
@@ -289,7 +289,7 @@ if __name__ == "__main__":
                         help="KV-cache pages of 128 positions (0 = automatic from batch_size).")
     parser.add_argument("--use_prompt_text", action=argparse.BooleanOptionalAction, default=True,
                         help="Pass dataset prompt_text as reference transcript in --voice_clone mode when present.")
-    add_common_args(parser, batch_size=32, voice_clone=False)
+    add_common_args(parser, batch_size=64, voice_clone=False)
 
     args = parser.parse_args()
 
