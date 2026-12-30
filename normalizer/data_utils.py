@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 import num2words
 from normalizer import EnglishTextNormalizer, BasicMultilingualTextNormalizer
@@ -20,6 +21,37 @@ HALF_READINGS = {"nl": ("en een half", "en half", "en halve"), "pl": ("i pół",
 
 # num2words's code where it differs from ours (Norwegian Bokmål is `no` there).
 _NUM2WORDS_CODE = {"nb": "no"}
+
+
+# Hebrew niqqud (vowel points) and cantillation marks. References are sometimes vocalized (Higgs-Multilingual-Eval:
+# about one in five), but ASR output never is, so each vocalized word would count as an error. The maqaf (U+05BE),
+# paseq (U+05C0) and sof pasuq (U+05C3) are punctuation, not vocalization, so they are left for the symbol
+# stripping below (the maqaf joins two words, and the ASR writes them apart).
+_HEBREW_VOCALIZATION = re.compile("[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]")
+
+
+def fold_hebrew(text):
+    """Drop niqqud and cantillation marks, applied identically to references and ASR text."""
+    return _HEBREW_VOCALIZATION.sub("", text)
+
+
+# Latin texts mark vowel length with a macron (ā ē ī ō ū) and sometimes a breve. In Higgs-Multilingual-Eval 97 of the
+# 100 Latin references carry them, but ASR output never does, so every word with a long vowel would count as an error.
+_LATIN_QUANTITY_MARKS = {"\u0304", "\u0306"}
+
+
+def fold_latin(text):
+    """Drop macrons and breves, applied identically to references and ASR text."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed if c not in _LATIN_QUANTITY_MARKS))
+
+
+# Kikamba is written with ũ and ĩ in some sources and plain u and i in others. In Higgs-Multilingual-Eval the references
+# use plain vowels while the ASR writes the tilde ones, so every such word would count as an error.
+def fold_kamba(text):
+    """Drop all combining marks (tilde vowels), applied identically to references and ASR text."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in decomposed if unicodedata.category(c) != "Mn"))
 
 
 class MultilingualNormalizer(BasicMultilingualTextNormalizer):
@@ -83,6 +115,12 @@ class MultilingualNormalizer(BasicMultilingualTextNormalizer):
     def __call__(self, s, lang=None):
         if lang == "fa":
             return persian_normalizer(s)
+        if lang == "he":
+            s = fold_hebrew(s)
+        if lang == "la":
+            s = fold_latin(s)
+        if lang == "kam":
+            s = fold_kamba(s)
         # Math operators (−, ×, ÷, ±, =, +, °, ≥, ≤, and <, > in German) to their spoken words per
         # language, before symbols are stripped and before the U+2212 fold below claims the math minus.
         s = expand_math_operators(s, lang)

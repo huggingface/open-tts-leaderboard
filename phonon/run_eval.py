@@ -86,7 +86,7 @@ def preset_voice(args):
 # Voice cloning: voices/<SHA-256 of a reference clip>.safetensors holds that clip's speaker latents,
 # and index.json maps "<dataset>/<config>/<split>" to {row id: SHA-256}.
 CLONE_VOICES_REPO = "gradium/phonon-leaderboard-clone-voices"
-CLONE_VOICES_REVISION = "1c87c3a9123ced1bc27c292c7d051fcc31fe5e34"
+CLONE_VOICES_REVISION = "c531a704783b83b8ae7a86b55e90fc702dcb3cea"
 
 
 def file_hash(path):

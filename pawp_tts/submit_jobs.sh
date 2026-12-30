@@ -17,7 +17,7 @@ resolve_mode() {
     true
 }
 
-SUPPORTED_LANGUAGES="en"
+SUPPORTED_LANGUAGES="en ne"
 
 generate_stage() {
     hf jobs run \

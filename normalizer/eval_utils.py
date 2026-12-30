@@ -86,8 +86,10 @@ _CJK_PATTERN = re.compile(
 CJK_LANGUAGES = {"zh", "yue", "cmn", "ja", "jpn", "ko", "kor"}
 # Other languages scored per character (CER, spaces removed) after their own normalizer: Thai has no
 # word delimiters; Persian's are optional (half-space, space or joined: می‌روم / می روم / میروم),
-# so WER would mostly count spelling conventions of the TTS input and the ASR output.
-CHAR_LANGUAGES = {"th", "fa"}
+# so WER would mostly count spelling conventions of the TTS input and the ASR output. Burmese and Khmer,
+# like Thai, put spaces between phrases rather than words. Umbundu is agglutinative and the ASR splits or joins
+# words differently from the reference (tete alume / tetalume), so its WER is mostly word segmentation.
+CHAR_LANGUAGES = {"th", "fa", "my", "km", "umb"}
 
 
 def is_cjk_language(language: str) -> bool:

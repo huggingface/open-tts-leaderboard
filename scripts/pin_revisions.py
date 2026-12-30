@@ -36,7 +36,7 @@ COMMENT = ("Hub commit each model repo is pinned to in the eval jobs (scripts/hf
 # Repos loaded by the shared scorer stages or inside backends (not a MODEL_CONFIGS model id).
 EXTRA_REPOS = [
     # scorers (transformers/transcribe.py, score_similarity.py)
-    "Qwen/Qwen3-ASR-1.7B-hf", "openai/whisper-large-v3",
+    "Qwen/Qwen3-ASR-1.7B-hf", "openai/whisper-large-v3", "hf-audio/omniasr-llm-7b-v2",
     "microsoft/wavlm-base-plus-sv", "microsoft/wavlm-large", "bezzam/wavlm_large_finetune_seed_tts_eval",
     # loaded by backends besides their model id
     "microsoft/speecht5_hifigan", "neuphonic/distill-neucodec", "charactr/vocos-mel-24khz",

@@ -96,7 +96,21 @@ def main(args):
         if args.voice_clone:
             gen_kwargs["ref_audio"] = list(prompt_full_paths)
             gen_kwargs["ref_text"] = list(prompt_texts)
-        audios = model.generate(**gen_kwargs)
+        try:
+            audios = model.generate(**gen_kwargs)
+        except Exception as e:
+            # OmniVoice can return an empty waveform for some texts (e.g. Haitian Creole), which
+            # crashes `_post_process_audio` for the whole batch. Retry each sample alone; if one
+            # still fails, write 1 s of silence so it scores as a wrong sample, not a missing split.
+            print(f"Warning: batch generate raised {type(e).__name__}: {e}; retrying per sample")
+            audios = []
+            for i in range(minibatch_size):
+                single = {k: ([v[i]] if isinstance(v, list) else v) for k, v in gen_kwargs.items()}
+                try:
+                    audios.extend(model.generate(**single))
+                except Exception as e2:
+                    print(f"Warning: sample {ids[i]} failed alone ({type(e2).__name__}); writing silence")
+                    audios.append(np.zeros(sampling_rate, dtype=np.float32))
 
         # END TIMING
         end_event.record()

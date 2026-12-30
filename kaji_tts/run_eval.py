@@ -71,9 +71,9 @@ def finished(text):
         return text
     last = _SPACE.split(body)[-1]
     if any(char.isalnum() for char in last):
-        marked = last.rstrip(_CLOSING)[-1:] in tuple(".!?…,;:")
+        marked = last.rstrip(_CLOSING)[-1:] in tuple(".!?…,;:।॥")
     else:
-        marked = any(char in ".!?…" for char in last) or last in (",", ";", ":")
+        marked = any(char in ".!?…।॥" for char in last) or last in (",", ";", ":")
     return text if marked else body + "."
 
 
