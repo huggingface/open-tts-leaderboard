@@ -1,5 +1,5 @@
 #!/bin/bash
-# HF Jobs TTS eval — Pokka 1.0 & Pokka Mini backend (native Rust CUDA runtime, fixed voice or VOICE_CLONE=true).
+# HF Jobs TTS eval — Pokka 1.1 & Pokka Mini backend (native Rust CUDA runtime, fixed voice or VOICE_CLONE=true).
 # Usage: HF_TOKEN=hf_... bash pokka-tts/submit_jobs.sh ["bgub/pokka pokka" "bgub/pokka mini"]
 # Smoke test: ONLY_DATASETS=minimax ONLY_LANGS=en MAX_EVAL_SAMPLES=8 bash pokka-tts/submit_jobs.sh "bgub/pokka mini"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/tts_jobs_common.sh"
