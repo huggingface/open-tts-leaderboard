@@ -224,6 +224,13 @@ TTFA_TARGETS=(
     "seamless-m4t-v2|transformers|bezzam/evals|facebook/seamless-m4t-v2-large|--language=${TTFA_LANG}"
     "vibevoice_realtime|vibevoice_realtime|bezzam/evals-vibevoice|microsoft/VibeVoice-Realtime-0.5B|"
     "voxcpm2|voxcpm2|bezzam/evals-voxcpm|openbmb/VoxCPM2|"
+    # GPU only (PyTorch). Streams: generate_stream yields one 80 ms Mimi frame at a time. The built-in English
+    # voice (en/male.flac of herimor/voxtream3-prompts) is encoded once, before the clock.
+    "voxtream3|voxtream3|${VOXTREAM3_SPACE:-herimor/evals-voxtream3}|herimor/voxtream3|--language=${TTFA_LANG}"
+    # The same model on the package's CPU path: llama.cpp on the q8_0 GGUF files of the model repo (the only
+    # precision published, so a quantized variant of the GPU entry's model), 8 threads (--threads).
+    # CPU only:  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh voxtream3-gguf
+    "voxtream3-gguf|voxtream3|${VOXTREAM3_SPACE:-herimor/evals-voxtream3}|herimor/voxtream3|--language=${TTFA_LANG}|gguf"
     # numpy CPU only (run_eval.py refuses a GPU device):  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh woof
     # --threads=0 keeps the CPU preamble's OMP/OPENBLAS cap (the cgroup quota) instead of 1 thread.
     # Timestamps the first sentence/clause piece of Woof's own split-and-generate loop.
@@ -467,6 +474,18 @@ submit_one() {
             SERVER_PID=\$!
             trap 'kill \$SERVER_PID 2>/dev/null || true' EXIT"
             postamble="|| { echo '--- sgl-omni serve log (full) ---'; cat /app/higgs/results/server.log; exit 1; }"
+            ;;
+        voxtream3)
+            # run_eval.py takes the package's path for the device: PyTorch on a GPU, llama.cpp (q8_0 GGUF) on CPU.
+            # The engine tag keeps the two apart in the results.
+            if [[ "${engine}" == gguf && "${TTFA_DEVICE}" != cpu ]]; then
+                echo "ERROR: voxtream3-gguf probes the llama.cpp (q8_0 GGUF) path: TTFA_DEVICE=cpu." >&2
+                return 1
+            fi
+            if [[ -z "${engine}" && "${TTFA_DEVICE}" == cpu ]]; then
+                echo "ERROR: herimor/voxtream3 runs through llama.cpp (q8_0 GGUF) on CPU; voxtream3-gguf is its CPU probe." >&2
+                return 1
+            fi
             ;;
         zonos3-mini)
             if [[ "${engine}" == ggml ]]; then
