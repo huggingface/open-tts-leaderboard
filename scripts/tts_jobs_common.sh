@@ -224,10 +224,14 @@ utmos_language() { [[ " ${UTMOS_LANGS} " == *" $1 "* ]]; }
 # the ASR that language has there: the leaderboard profile for HIGGS_ML_QWEN_LANGS (Qwen3-ASR, except Polish,
 # which transcribe.py sends to Whisper-large-v3 in every profile) and Whisper-large-v3 (through ztts2, which
 # routes exactly these to it) for HIGGS_ML_WHISPER_LANGS. The 74 languages it introduces use Omnilingual ASR
-# (omniasr). Every other dataset keeps the leaderboard profile.
-HIGGS_ML_QWEN_LANGS="ar de en es fa fr hi id it ja ko nl pl pt ro ru th tr vi yue zh"
+# (omniasr). Romanian and Persian use OmniASR across datasets.
+HIGGS_ML_QWEN_LANGS="ar de en es fr hi id it ja ko nl pl pt ru th tr vi yue zh"
 HIGGS_ML_WHISPER_LANGS="bg ca cs da el fi fil he hr hu ms nb sk sv uk"
 asr_profile() {
+    # Keep Romanian and Persian on the same recognizer across all panels.
+    case "${ASR_LANG}" in
+        ro|fa) echo omniasr; return ;;
+    esac
     case "${DATASET_PATH##*/}" in
         ztts2_eval_mini) echo ztts2 ;;
         higgs_multilingual_eval)

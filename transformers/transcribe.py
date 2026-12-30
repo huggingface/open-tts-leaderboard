@@ -10,7 +10,7 @@ row it transcribes is stamped with `asr_profile` / `asr_model`.
 
 `--asr_profile omniasr` transcribes with Omnilingual ASR (omniASR-LLM-7B v2) at a pinned revision, conditioned on the
 language. It is for the languages Qwen3-ASR and Whisper are not used for here (see OMNIASR_LANGS), and stamps rows
-the same way.
+the same way. Romanian and Persian always use this profile.
 """
 
 import argparse
@@ -68,6 +68,7 @@ OMNIASR_LANGS = {
     "af": "afr_Latn", "am": "amh_Ethi", "as": "asm_Beng", "ast": "ast_Latn", "az": "aze_Latn", "ba": "bak_Cyrl",
     "be": "bel_Cyrl", "bn": "ben_Beng", "bs": "bos_Latn", "ceb": "ceb_Latn", "ckb": "ckb_Arab", "cy": "cym_Latn",
     "eo": "epo_Latn", "et": "ekk_Latn", "eu": "eus_Latn", "ff": "ful_Latn", "ga": "gle_Latn", "gl": "glg_Latn",
+    "fa": "fas_Arab", "ro": "ron_Latn",
     "gu": "guj_Gujr", "ha": "hau_Latn", "ht": "hat_Latn", "hy": "hye_Armn", "ig": "ibo_Latn", "is": "isl_Latn",
     "jv": "jav_Latn", "ka": "kat_Geor", "kab": "kab_Latn", "kam": "kam_Latn", "kea": "kea_Latn", "kk": "kaz_Cyrl",
     "km": "khm_Khmr", "kn": "kan_Knda", "ky": "kir_Cyrl", "la": "lat_Latn", "lb": "ltz_Latn", "lg": "lug_Latn",
@@ -96,7 +97,8 @@ def _degenerate(text):
 
 def main(args):
     torch_dtype = getattr(torch, args.dtype)
-    profile = args.asr_profile
+    # Use the same recognizer even for direct invocations outside the job launcher.
+    profile = "omniasr" if args.asr_language in {"ro", "fa"} else args.asr_profile
     ztts2 = profile == "ztts2"
     omniasr = profile == "omniasr"
     if ztts2 and args.asr_language not in ZTTS2_LANGS:
