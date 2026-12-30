@@ -122,6 +122,10 @@ VOICE_CLONE="${VOICE_CLONE:-false}"
 # PUBLIC (the jobs backend 500s on a private Space image). Images carry only the environment; all
 # code is injected at runtime, so there are no secrets to keep private.
 SCORER_IMAGE="hf.co/spaces/${SPACE}"
+# Backends using mounted inputs and public scorers can clear this array after sourcing.
+SCORER_SECRETS=(--secrets HF_TOKEN)
+SCORER_TIMEOUT=4h
+MAX_PARALLEL_CHAINS=0
 
 # ── Datasets ─────────────────────────────────────────────────────────────────
 # A backend lists the languages its model speaks (SUPPORTED_LANGUAGES); run_pipeline expands every dataset
@@ -367,7 +371,7 @@ transcribe_stage() {
     local ASR_OVERWRITE_FLAG=""
     [[ "${ASR_OVERWRITE}" == "true" ]] && ASR_OVERWRITE_FLAG=" --overwrite"
     hf jobs run \
-        --flavor "${ASR_FLAVOR}" --timeout 4h --secrets HF_TOKEN ${NAMESPACE_ARG} \
+        --flavor "${ASR_FLAVOR}" --timeout "${SCORER_TIMEOUT:-4h}" "${SCORER_SECRETS[@]}" ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${SCORER_IMAGE}" \
         bash -c "
             ${TRANSCRIBE_INJECT}
@@ -381,7 +385,7 @@ sim_stage() {
     local SIM_WAIT_FLAG=""
     stage_enabled transcribe && SIM_WAIT_FLAG=" --wait_for_transcripts=${BUCKET_WAIT_TIMEOUT}"
     hf jobs run \
-        --flavor "${SIM_FLAVOR}" --timeout 4h --secrets HF_TOKEN \
+        --flavor "${SIM_FLAVOR}" --timeout "${SCORER_TIMEOUT:-4h}" "${SCORER_SECRETS[@]}" \
         --env PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True" ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${SCORER_IMAGE}" \
         bash -c "
@@ -393,7 +397,7 @@ utmos_stage() {
     local UTMOS_OVERWRITE_FLAG=""
     { [[ "${UTMOS_OVERWRITE}" == "true" ]] || stage_enabled generate; } && UTMOS_OVERWRITE_FLAG=" --overwrite"
     hf jobs run \
-        --flavor "${UTMOS_FLAVOR}" --timeout 4h --secrets HF_TOKEN ${NAMESPACE_ARG} \
+        --flavor "${UTMOS_FLAVOR}" --timeout "${SCORER_TIMEOUT:-4h}" "${SCORER_SECRETS[@]}" ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${SCORER_IMAGE}" \
         bash -c "
             ${UTMOS_INJECT}
@@ -406,7 +410,7 @@ komos_stage() {
     local KOMOS_OVERWRITE_FLAG=""
     { [[ "${KOMOS_OVERWRITE}" == "true" ]] || stage_enabled generate; } && KOMOS_OVERWRITE_FLAG=" --overwrite"
     hf jobs run \
-        --flavor "${KOMOS_FLAVOR}" --timeout 4h --secrets HF_TOKEN ${NAMESPACE_ARG} \
+        --flavor "${KOMOS_FLAVOR}" --timeout "${SCORER_TIMEOUT:-4h}" "${SCORER_SECRETS[@]}" ${NAMESPACE_ARG} \
         --volume "hf://buckets/${RESULTS_BUCKET}:/results" "${SCORER_IMAGE}" \
         bash -c "
             ${KOMOS_INJECT}
@@ -470,6 +474,12 @@ _wait_and_score() {
         printf '    %s\n' "${missing[@]}"
     else
         echo "All ${#MANIFEST_NAMES[@]} manifest(s) present."
+    fi
+
+    if declare -F score_verified_manifests >/dev/null; then
+        [[ ${#missing[@]} -eq 0 ]] || return 1
+        score_verified_manifests || return 1
+        return 0
     fi
 
     # Score ONE LANGUAGE PER CALL: score_results applies `language` to every manifest it reads and
@@ -568,6 +578,9 @@ run_pipeline() {
             fi
             # The dataset repo name is in the log name: Seed-TTS and MiniMax share the `tts` config and
             # split names, and their combos run in parallel.
+            if (( MAX_PARALLEL_CHAINS > 0 )); then
+                while (( $(jobs -pr | wc -l) >= MAX_PARALLEL_CHAINS )); do sleep 2; done
+            fi
             local CHAIN_LOG="${LOG_DIR}/${MODEL_SAFE}_${DATASET_PATH##*/}_${DATASET}_${SPLIT}${MODE_SUFFIX}.log"
             echo "Submitting pipeline: model=${MODEL_ID} dataset=${DATASET_PATH##*/}/${DATASET} split=${SPLIT}  (log: ${CHAIN_LOG})"
 
@@ -575,7 +588,10 @@ run_pipeline() {
             # aborts the chain on the first failed stage; the waiter reports it from the log.
             (
                 set -e
-                stage_enabled generate   && run_stage generate_stage && wait_for_bucket
+                if stage_enabled generate; then
+                    run_stage generate_stage || exit 1
+                    wait_for_bucket || exit 1
+                fi
                 stage_enabled transcribe && run_stage transcribe_stage
                 # Not an `&&` list: under `set -e` a failing wait_for_transcripts must end the chain.
                 if stage_enabled sim && [[ "${CLONE}" == "true" ]]; then
