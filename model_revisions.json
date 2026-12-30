@@ -113,5 +113,8 @@
   "WhissleAI/steer-tts-edge": "acac05e2c2b1cc18b327532e535782b9e823f213",
   "wite-tech/clarvia-tts-tiny": "51023684a0a39742455c838e9d1d8714d3ae7289",
   "ydqmkkx/GibbsTTS": "a31945f20bf84498af41508ff3b126ea7f53b5c2",
-  "Zyphra/ZONOS3-Mini": "2921b8821772b0bd10a04456863d21abf9d2f283"
+  "Zyphra/ZONOS3-Mini": "2921b8821772b0bd10a04456863d21abf9d2f283",
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano": "6aa02b01e445cc585582cf0ba480bc3ea6c8dd68",
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX": "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+  "zeroweight-ai/ZeroTTS": "674a143179bd19f358328d205286a33c21c5723d"
 }
