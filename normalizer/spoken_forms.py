@@ -10,6 +10,7 @@ form per item:
 - `fold_spoken_forms` runs on the normalized text: the other spellings of those spoken words that the ASR writes
   ("Kilo" for "Kilogramm", "kilomètres heure" for "kilomètres par heure", an inflected form) become the one spoken
   form, and a "plus" read as the sign of a number is dropped, as the "+" sign itself already is.
+- `expand_minus_signs` writes the minus sign of a number as a word, so "-18 °C" read as eighteen degrees is an error.
 
 Every entry is an item that occurs in the leaderboard's references, and every variant a spelling the ASR wrote in the
 published results. A reading the TTS got wrong (letters spelled out, a unit left out) still differs from the reference.
@@ -156,11 +157,19 @@ MATH_MINUS = {"de": "minus", "fr": "moins", "es": "menos", "pt": "menos"}
 MATH_PLUS = {"de": "plus", "fr": "plus", "es": "más", "pt": "mais"}
 _DEGREE_NUM = re.compile(r"(\d)\s*°(?!\s?[CF])")  # bare degree, not "°C"/"°F"/"° C" (a temperature unit)
 _MATH_MINUS_NUM = re.compile(r"(\d)\s*−\s*(?=\d)")  # Unicode minus (U+2212) between digits
+# The sign of a number or an amount: "-3,5 °C", "(−2)", "-R$ 12,50", "€-12.50". Not the hyphen of a range, a phone
+# number or a code ("10-15", "10 -12", "AB-12"), nor a dash ("Total - 5 items").
+_MINUS_SIGN = re.compile(r"(?<![^\s(])(?<!\d\s)((?:R\$|US\$|[€$£])\s?)?[-−](?=(?:(?:R\$|US\$|[€$£])\s?)?\d)")
 _PLUS_OPERATORS = (
     re.compile(r"(?<=\w)\+(?=\w)"),            # "Strg+C"
     re.compile(r"(?<=\d\s)\+(?=\s\d)"),        # "12 + 8" (between numbers, not a "+33" prefix/sign)
     re.compile(r"(?<=\s)\+(?=\s*[^\W\d_])"),   # "+ button" / "+-Taste"
 )
+
+
+def expand_minus_signs(text: str, word: str) -> str:
+    """Raw text: the sign of a negative number to its spoken word, so that a reading without it is an error."""
+    return _MINUS_SIGN.sub(lambda m: f"{word} {m[1] or ''}", text)
 
 
 def expand_math_operators(text: str, lang: str) -> str:
@@ -172,6 +181,7 @@ def expand_math_operators(text: str, lang: str) -> str:
         text = text.replace(symbol, f" {word} ")
     text = _DEGREE_NUM.sub(rf"\1 {MATH_DEGREE[lang]} ", text)
     text = _MATH_MINUS_NUM.sub(rf"\1 {MATH_MINUS[lang]} ", text)
+    text = expand_minus_signs(text, MATH_MINUS[lang])
     for pattern in _PLUS_OPERATORS:
         text = pattern.sub(f" {MATH_PLUS[lang]} ", text)
     return text
@@ -265,6 +275,7 @@ def fold_spoken_forms(text: str, lang: str) -> str:
             if re.match(r"^\+\d", w) and not (i and _is_number(words[i - 1], lang)):
                 words[i] = w[1:]
         text = " ".join(words)
+        text = re.sub(r"\bnegative (?=[€$£¢]?\d|one\b)", "minus ", text)
         # A range read "three through seven" is "three to seven" (see expand_ranges); "three quarter(s)" one form.
         text = re.sub(r"(?<=\d) (?:through|till|until) (?=\d)", " to ", text)
         text = re.sub(r"(?<=\d) quarters\b", " quarter", text)

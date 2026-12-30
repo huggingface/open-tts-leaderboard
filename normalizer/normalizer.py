@@ -18,7 +18,7 @@ import unicodedata
 from fractions import Fraction
 from typing import Iterator, List, Match, Optional, Union
 from .english_abbreviations import english_name_normalizer, english_spelling_normalizer, english_compound_normalizer
-from .spoken_forms import expand_written_forms, fold_spoken_forms
+from .spoken_forms import expand_minus_signs, expand_written_forms, fold_spoken_forms
 from .times_ordinals import expand_times_and_ordinals, fold_time_readings
 
 
@@ -196,9 +196,8 @@ class EnglishNumberNormalizer:
         self.multipliers_suffixed = {**self.multipliers_plural, **self.multipliers_ordinal}
         self.decimals = {*self.ones, *self.tens, *self.zeros}
 
+        # "minus" and "negative" stay words: a "-" would be dropped with the hyphens before scoring.
         self.preceding_prefixers = {
-            "minus": "-",
-            "negative": "-",
             "plus": "+",
             "positive": "+",
         }
@@ -723,6 +722,7 @@ def expand_math_symbols(s: str) -> str:
     s = s.replace("≥", " greater than or equal to ").replace("≤", " less than or equal to ").replace("=", " equals ")
     s = _DEGREE.sub(r"\1 degrees ", s)
     s = _MATH_MINUS.sub(r"\1 minus ", s)
+    s = expand_minus_signs(s, "minus")
     for pattern in _PLUS_OPERATORS:
         s = pattern.sub(" plus ", s)
     return s
