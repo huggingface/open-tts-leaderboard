@@ -56,6 +56,7 @@ VOICE_INDEX = 0         # the only voice, a000
 
 # Pinned revisions (oddadmix/tiny-voca-arabic main on 2026-11-22). The model weights + front-end code
 # come from the model repo; catt_tashkeel comes from the demo Space (not in the model repo).
+DEFAULT_MODEL_ID = "oddadmix/tiny-voca-arabic"
 MODEL_REVISION = "e529f716965142f51835adc9e5661f224c3fa103"
 SPACE_REVISION = "64e3e2ae08f7553c38f280a58f05b955a0c296f4"
 
@@ -217,10 +218,10 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model_id", type=str, default="oddadmix/tiny-voca-arabic",
+    parser.add_argument("--model_id", type=str, default=DEFAULT_MODEL_ID,
                         help="tiny-voca-arabic model repo (apache-2.0).")
-    parser.add_argument("--revision", type=str, default=MODEL_REVISION,
-                        help="Model repo revision (default: main on 2026-11-22).")
+    parser.add_argument("--revision", type=str,
+                        help="Override the model revision. Alternate repos use the shared revision pins.")
     parser.add_argument("--space_id", type=str, default="oddadmix/tiny-voca-arabic",
                         help="Demo Space that ships catt_tashkeel (not in the model repo).")
     parser.add_argument("--space_revision", type=str, default=SPACE_REVISION,
@@ -235,6 +236,8 @@ if __name__ == "__main__":
     parser.set_defaults(seed=0, device="cpu")
 
     args = parser.parse_args()
+    if args.revision is None and args.model_id == DEFAULT_MODEL_ID:
+        args.revision = MODEL_REVISION
 
     print("*" * 100)
     print(f"Generating TTS with {args.model_id} on {args.dataset_path} / {args.dataset} / {args.split}")

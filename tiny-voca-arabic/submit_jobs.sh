@@ -51,6 +51,7 @@ generate_stage() {
 # ── Models: "model_id" (CLI args override) ──────────────────────────────────
 MODEL_CONFIGS=(
     "oddadmix/tiny-voca-arabic"
+    "kadzaki/tiny-voca-msa"
 )
 [[ $# -gt 0 ]] && MODEL_CONFIGS=("$@")
 
