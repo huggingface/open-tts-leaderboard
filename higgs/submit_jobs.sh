@@ -49,9 +49,9 @@ generate_stage() {
         "
 }
 
-# Higgs TTS 3 covers every ZTTS2-Eval Mini language (model card): every benchmark language but Cantonese (yue). It
-# infers the language from the text (no language flag), so the split language is only the stage-2 ASR hint.
-SUPPORTED_LANGUAGES="en zh ja ko fr de es it pt ru nl pl cs ro el fi tr ar hi id th vi fa sv da hu uk nb he bg hr sk ca ms fil"
+# Higgs TTS 3 supports 102 languages (model card, both quality tiers): all of Higgs-Multilingual-Eval's 110 except
+# am, ff, ig, km, my, wo, yo and yue. It infers the language from the text (no language flag), so the split language is only the stage-2 ASR hint.
+SUPPORTED_LANGUAGES="en zh ja ko fr de es it pt ru nl pl cs ro el fi tr ar hi id th vi fa sv da hu uk nb he bg hr sk ca ms fil af as ast az ba be bn bs ceb ckb cy eo et eu ga gl gu ha ht hy is jv ka kab kam kea kk kn ky la lb lg ln lt luo lv mhr mi mk ml mn mr mt ne nso ny oc om pa ps rw sd sl sn so sq sr sw ta te tg ug umb ur uz xh zu"
 
 # ── Models: "model_id concurrency" (CLI args override) ───────────────────────
 MODEL_CONFIGS=(

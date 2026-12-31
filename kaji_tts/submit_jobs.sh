@@ -25,8 +25,7 @@ resolve_mode() {
     true
 }
 
-# English on the leaderboard (the model also speaks Nepali, which no leaderboard dataset covers).
-SUPPORTED_LANGUAGES="en"
+SUPPORTED_LANGUAGES="en ne"
 
 # ── Stage 1: TTS generation ─────────────────────────────────────────────────
 # CPU on the host CPU of the h200 flavor; --device=cpu is enforced inside run_eval.py.

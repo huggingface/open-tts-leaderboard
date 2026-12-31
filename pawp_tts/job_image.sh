@@ -15,5 +15,16 @@ soundfile==0.13.1 tqdm==4.67.1 huggingface_hub==0.30.2}"
 
 # gen_setup <device> -> `... &&` install snippet for the job body. CPU only.
 gen_setup() {
-    echo "apt-get update -qq && apt-get install -y -qq --no-install-recommends espeak-ng git libsndfile1 >/dev/null && pip install --no-cache-dir -q ${GEN_PIP_DEPS} && pip install --no-cache-dir -q --no-deps git+${PAWP_REPO}@${PAWP_COMMIT} &&"
+    # The wheel omits data/lexicon. Import from the pinned source tree so
+    # NepaliRuleG2PAdapter can find its lexicon and heteronym list.
+    cat <<INSTALL
+apt-get update -qq &&
+apt-get install -y -qq --no-install-recommends espeak-ng git libsndfile1 >/dev/null &&
+pip install --no-cache-dir -q ${GEN_PIP_DEPS} &&
+git init -q /tmp/pawp &&
+git -C /tmp/pawp fetch -q --depth=1 ${PAWP_REPO} ${PAWP_COMMIT} &&
+git -C /tmp/pawp checkout -q FETCH_HEAD &&
+test -s /tmp/pawp/data/lexicon/ne_lexicon_v1/ne_lexicon.tsv &&
+export PYTHONPATH=/tmp/pawp/src:\${PYTHONPATH} &&
+INSTALL
 }

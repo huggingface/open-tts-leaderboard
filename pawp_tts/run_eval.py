@@ -3,16 +3,16 @@ TTS synthesis for the Open TTS Leaderboard (PAWP-TTS folded ONNX backend, stage 
 
 PAWP-TTS (https://github.com/Firojpaudel/PAWP_TTS) is a compact bilingual English-Nepali
 streaming TTS family (ConvNeXt1D + iSTFT, 24 kHz, all learned inference parameters counted
-including the waveform decoder). Two fixed-voice English folded ONNX checkpoints are supported:
+including the waveform decoder). Two fixed-voice bilingual models with language-specific folded ONNX checkpoints are supported:
 
   * Firoj112/pawp-tts-1.5m   1,490,390 params (5.98 MB FP32, 5.16 MB folded EN ONNX, n_fft=1024)
   * Firoj112/pawp-tts-300k   281,078 unique / 328,158 materialized params (1.12 MB FP32,
                              1.32 MB folded EN ONNX, n_fft=512)
 
 Inference runs on CPU via ONNX Runtime (`CPUExecutionProvider`) with zero PyTorch dependency,
-using the repo's pure-Python deterministic English eSpeak-NG frontend and an inlined NumPy
+using the repo's pure-Python deterministic English eSpeak-NG and Nepali lexicon and rule-based frontends and an inlined NumPy
 iSTFT + bounded-halo streaming runner (60 ms first chunk for `--ttfa_probe`).
-Stage 2 (`transformers/transcribe.py`) transcribes with Qwen3-ASR, UTMOS22 scores naturalness,
+Stage 2 transcribes with Qwen3-ASR for English or OmniASR for Nepali. UTMOS22 scores English,
 and stage 4 computes WER + RTFx (no stage 3 SIM: fixed single-speaker voice).
 """
 
@@ -198,16 +198,16 @@ class _PureOnnxStreamingRunner:
             step += 1
 
 
-def _load_pawp_runner(model_id: str, revision: str | None, threads: int):
+def _load_pawp_runner(model_id: str, revision: str | None, threads: int, language: str):
     # Pure-Python frontend imports only (zero torch / dotenv / safetensors dependencies)
     from pawp_tts.application.frontend_service import PhonemizeUtteranceUseCase
     from pawp_tts.infrastructure.frontend.english_adapter import EnglishEspeakG2PAdapter
     from pawp_tts.infrastructure.frontend.nepali_adapter import NepaliRuleG2PAdapter
 
     rev = revision or PINNED_REVISIONS.get(model_id)
-    enc_p = Path(hf_hub_download(model_id, "onnx/pawp_en_encoder_dur.onnx", revision=rev))
-    dec_p = Path(hf_hub_download(model_id, "onnx/pawp_en_frame_decoder.onnx", revision=rev))
-    prog_p = Path(hf_hub_download(model_id, "onnx/pawp_en_progress.npz", revision=rev))
+    enc_p = Path(hf_hub_download(model_id, f"onnx/pawp_{language}_encoder_dur.onnx", revision=rev))
+    dec_p = Path(hf_hub_download(model_id, f"onnx/pawp_{language}_frame_decoder.onnx", revision=rev))
+    prog_p = Path(hf_hub_download(model_id, f"onnx/pawp_{language}_progress.npz", revision=rev))
     cfg_p = Path(hf_hub_download(model_id, "config.yaml", revision=rev))
     cfg = yaml.safe_load(cfg_p.read_text(encoding="utf-8"))
 
@@ -263,7 +263,7 @@ def main(args: argparse.Namespace) -> None:
         raise ValueError("pawp_tts folded ONNX backend runs on CPU (--device=cpu).")
 
     runner, phonemize, sample_rate, rev = _load_pawp_runner(
-        args.model_id, args.revision, args.threads
+        args.model_id, args.revision, args.threads, "ne" if args.split == "ne" else "en"
     )
 
     def synth_one(text: str) -> tuple[np.ndarray, float]:

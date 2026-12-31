@@ -188,7 +188,13 @@ def main(args):
                 f"Warning: text frontend raised {type(e).__name__}; retrying with "
                 f"text_frontend=False for text: {text[:80]}"
             )
-            chunks = infer(False)
+            try:
+                chunks = infer(False)
+            except Exception as e2:
+                # Some inputs make the vocoder fail on a too-short token sequence (`hift.inference`,
+                # e.g. the first en samples). Score the sample as silence instead of losing the split.
+                print(f"Warning: retry without the frontend raised {type(e2).__name__}; writing silence")
+                chunks = []
         if not chunks:
             print(f"Warning: no audio generated for text: {text[:60]}...")
             return np.zeros(int(0.1 * sampling_rate), dtype=np.float32)
