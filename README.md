@@ -208,6 +208,10 @@ VOICE_CLONE=true bash transformers/submit_jobs.sh "vibevoice/VibeVoice-1.5B-hf 3
 python scripts/score_model.py --model_id hexgrad/Kokoro-82M --language en
 ```
 
+To investigate a split's score, add `--utterance_jsonl audit.jsonl` to `score_model.py`. Choose a new file outside the results directory so future runs only discover input manifests. The report contains normalized text, so treat it like the source transcripts.
+
+Each row names the selected manifest relative to the results directory and its one-based line number. It shows the tokens sent to the headline WER or CER alignment, the raw insertion, deletion and substitution counts, and the capped errors and reference weight used in scoring. Within one manifest, divide the sum of `capped_errors` by the sum of `reference_length` and multiply by 100 to recover the percentage (zero for zero total weight). Use the recorded weight even when an alternative reading has a different number of tokens.
+
 Job logs are written to `<backend>/job_logs/`. Live status is at https://huggingface.co/settings/jobs.
 
 #### Datasets and languages

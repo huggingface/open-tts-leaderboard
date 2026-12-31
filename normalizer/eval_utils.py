@@ -30,7 +30,7 @@ def untranscribed_fraction(rows):
     return missing / len(rows)
 
 
-def capped_error_rate(references, predictions, merge_compounds=False, lengths=None):
+def capped_error_rate(references, predictions, merge_compounds=False, lengths=None, *, on_row=None):
     """Pooled error rate with each utterance's errors capped at its reference length.
 
     Like kaldialign's `batch_error_rate` (total errors / total reference tokens), except that one
@@ -38,12 +38,21 @@ def capped_error_rate(references, predictions, merge_compounds=False, lengths=No
     error rate of at most 100%. A runaway or hallucinated generation full of
     insertions would otherwise outweigh the rest of the split. `ins`/`del`/`sub` are the uncapped
     totals, for diagnostics. `lengths` gives the token count each reference counts for, when it is not its own.
+    If supplied, `on_row` receives each alignment's counts and contribution to the pooled rate.
     """
     ins = dele = sub = errors = total = 0
-    for ref, hyp, length in zip(references, predictions, lengths or map(len, references)):
+    rows = zip(references, predictions, lengths or map(len, references))
+    for line, (ref, hyp, length) in enumerate(rows, 1):
         one = batch_error_rate([ref], [hyp], merge_compounds=merge_compounds)
         ins, dele, sub = ins + one["ins"], dele + one["del"], sub + one["sub"]
-        errors += min(one["ins"] + one["del"] + one["sub"], length)
+        capped = min(one["ins"] + one["del"] + one["sub"], length)
+        if on_row is not None:
+            on_row({
+                "line": line, "reference_tokens": ref, "prediction_tokens": hyp,
+                "ins": one["ins"], "del": one["del"], "sub": one["sub"],
+                "reference_length": length, "capped_errors": capped,
+            })
+        errors += capped
         total += length
     return {"ins": ins, "del": dele, "sub": sub, "err_rate": errors / total if total else 0.0}
 
@@ -326,7 +335,9 @@ def read_komos(manifest_path: str, manifest: list) -> KomosResult:
     )
 
 
-def score_results(directory: str, model_id: str = None, multilingual: bool = None, csv_only: bool = False, language: str = "en", manifests: list = None, sim_backend: str = "wavlm_seed_tts"):
+def score_results(directory: str, model_id: str = None, multilingual: bool = None, csv_only: bool = False,
+                  language: str = "en", manifests: list = None, sim_backend: str = "wavlm_seed_tts",
+                  *, utterance_report=None):
     """
     Scores all result files in a directory and returns a composite score over all evaluated datasets.
 
@@ -346,6 +357,8 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
                   differ. 'wavlm_seed_tts' prefers each `_wavlm_seed_tts.jsonl` fork, falling back
                   to the plain manifest (WER/RTFx only, SIM suppressed). 'xvector' reads only the
                   plain manifests.
+        utterance_report: Optional text stream for one JSON line per scored utterance, using the
+                  same tokens, reference weights and error caps as the headline metric.
 
     Returns:
         Composite score over all evaluated datasets and a dictionary of all results. Each
@@ -498,6 +511,17 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
         utmos = read_utmos(result_file, manifest) if language in UTMOS_LANGUAGES else None
         komos = read_komos(result_file, manifest) if language in KOMOS_LANGUAGES else KomosResult()
 
+        metric = "CER" if use_cer or per_char else "WER"
+
+        if utterance_report is not None:
+            manifest_name = os.path.relpath(result_file, directory)
+
+            def on_row(row):
+                record = {"manifest": manifest_name, "metric": metric, **row}
+                utterance_report.write(json.dumps(record, ensure_ascii=False) + "\n")
+        else:
+            on_row = None
+
         if use_cer:
             # Per-character alignment (a Latin word is one token in Korean, see cjk_tokens; merge_compounds is
             # moot). The headline CJK number is the lenient CER (homophone + numeral folds), always <= the
@@ -506,7 +530,7 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             folded = capped_error_rate(
                 [_lenient(t) for t in raw_references],
                 [_lenient(t) for t in raw_predictions],
-                merge_compounds=False,
+                merge_compounds=False, on_row=on_row,
             )
             total_ins, total_del, total_sub = folded["ins"], folded["del"], folded["sub"]
             wer = folded["err_rate"]
@@ -532,12 +556,12 @@ def score_results(directory: str, model_id: str = None, multilingual: bool = Non
             else:
                 refs_split  = [tuple(r.split()) for r in references]
                 preds_split = [tuple(p.split()) for p in predictions]
-            r = capped_error_rate(refs_split, preds_split, merge_compounds=not per_char, lengths=lengths)
+            r = capped_error_rate(refs_split, preds_split, merge_compounds=not per_char, lengths=lengths,
+                                  on_row=on_row)
             total_ins, total_del, total_sub = r["ins"], r["del"], r["sub"]
             wer = r["err_rate"]
 
         wer = round(100 * wer, 2)
-        metric = "CER" if use_cer or per_char else "WER"
 
         if compute_rtfx:
             audio_length = sum(duration)
