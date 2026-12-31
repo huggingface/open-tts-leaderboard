@@ -75,6 +75,15 @@ def expand_times_and_ordinals(text: str, lang: str) -> str:
                       lambda m: _ordinal(int(m.group(1)), "it"), text)
         # Centuries are ordinals: "XV secolo" quindicesimo.
         text = re.sub(r"\b([IVX]+)(?=\s+secolo\b)", lambda m: _ordinal(roman_to_int(m.group(1)), "it"), text)
+    if lang == "tr":
+        # A full stop after a number makes it an ordinal ("ayın 1. gününde" is "birinci", "34. padişahı" "otuz dördüncü").
+        # The ASR also writes the next word with a capital ("34. Padişahı"), so the case of that word does not matter.
+        # No reference has a sentence that ends in a number of one to three digits, where the stop is a full stop.
+        text = re.sub(r"(?<![\d.,:])(\d{1,3})\.(?=\s+[^\W\d_])",
+                      lambda m: f"{_ordinal(int(m.group(1)), 'tr')} ", text)
+        # "15.00" and "15:00" are read "on beş"; the ASR writes a time with either separator. After the
+        # ordinals, so that the stop in "saat 15.00. Program" stays a full stop.
+        text = re.sub(r"(?<![\d.,:])([01]?\d|2[0-4])[.:]00\b(?![.,:]?\d)", r"\1", text)
     if lang == "es":
         # "siglo IX" is read "siglo nueve" (or "noveno", folded below).
         text = re.sub(r"\b([Ss]iglo)\s+([IVXL]+)\b", lambda m: f"{m.group(1)} {roman_to_int(m.group(2))}", text)

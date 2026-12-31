@@ -47,9 +47,10 @@ WHISPER_MODEL = ("openai/whisper-large-v3", "06f233fe06e710322aca913c1bc4249a0d7
 # Qwen3-ASR 11.80% WER, Whisper 4.25%; Qwen3-ASR's report gives 12.54% (arXiv 2601.21337, A.2). ZTTS2-Eval also scores
 # Polish with Whisper. Czech, Finnish and Greek are here for the same reason: on the same OmniVoice audio from
 # Higgs-Multilingual-Eval Qwen3-ASR scores 14.6 / 18.7 / 19.8% WER and Whisper 4.6 / 3.2 / 6.5%, with Qwen3-ASR
-# garbling the words. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their
-# code unchanged.
-WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no", "cs": "cs", "fi": "fi", "el": "el"}
+# garbling the words. Turkish: on the Open ASR Leaderboard (FLEURS test, 743 clips) Qwen3-ASR scores 6.81% WER and
+# Whisper 3.81%. fil and nb appear only in ZTTS2-Eval and need Whisper's own codes. Other languages pass their code
+# unchanged.
+WHISPER_LANGS = {"pl": "pl", "fil": "tl", "nb": "no", "cs": "cs", "fi": "fi", "el": "el", "tr": "tr"}
 # Whisper's 448-token decoder window minus its 4 prompt tokens (ZTTS2's vLLM greedy pass is uncapped).
 ZTTS2_MAX_NEW_TOKENS = 444
 # Repetition-loop guard: a transcript of >= 60 UTF-8 bytes compressing > 2.4x is re-decoded with this.
