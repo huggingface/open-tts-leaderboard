@@ -20,6 +20,8 @@ import glob
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
+from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)  # so `from normalizer import eval_utils` resolves regardless of cwd
@@ -78,11 +80,20 @@ if __name__ == "__main__":
         "manifest (WER/RTFx only) where none exists; 'xvector' reads only the plain manifests. Only "
         "one family per call — the two SIM scales must not be averaged together.",
     )
+    parser.add_argument(
+        "--utterance_jsonl", type=Path, metavar="FILE",
+        help="Write per-utterance WER/CER diagnostics to a new JSONL file outside --results_dir.",
+    )
     parser.add_argument("--bucket", type=str, default=RESULTS_BUCKET, help="Bucket to sync missing results from.")
     sync_group = parser.add_mutually_exclusive_group()
     sync_group.add_argument("--sync", action="store_true", help="Sync from the bucket even if local results exist.")
     sync_group.add_argument("--no_sync", action="store_true", help="Never sync from the bucket.")
     args = parser.parse_args()
+    if args.utterance_jsonl:
+        if args.utterance_jsonl.resolve().is_relative_to(Path(args.results_dir).resolve()):
+            parser.error("--utterance_jsonl must be outside --results_dir to avoid scoring the report as a manifest")
+        if args.utterance_jsonl.exists():
+            parser.error("--utterance_jsonl requires a new file")
 
     if args.sync or (not args.no_sync and not has_local_results(args.results_dir, args.model_id, args.manifests)):
         sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
@@ -101,12 +112,14 @@ if __name__ == "__main__":
             )
             sys.exit(1)
 
-    eval_utils.score_results(
-        args.results_dir,
-        model_id=args.model_id,
-        multilingual=args.multilingual,
-        csv_only=args.csv_only,
-        language=args.language,
-        manifests=args.manifests,
-        sim_backend=args.sim_backend,
-    )
+    with (args.utterance_jsonl.open("x", encoding="utf-8") if args.utterance_jsonl else nullcontext()) as report:
+        eval_utils.score_results(
+            args.results_dir,
+            model_id=args.model_id,
+            multilingual=args.multilingual,
+            csv_only=args.csv_only,
+            language=args.language,
+            manifests=args.manifests,
+            sim_backend=args.sim_backend,
+            utterance_report=report,
+        )
