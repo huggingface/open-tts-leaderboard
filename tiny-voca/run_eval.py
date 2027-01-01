@@ -13,8 +13,8 @@ Each voice is evaluated as its own leaderboard row:
 
 Weights come from ``n4ze3m/tiny-voca``'s ``tiny-voca.pt`` at a pinned revision. The phonemizer
 is ``dizione`` (https://github.com/n4ze3m/dizione), whose data files live in the same repo under
-``phonemizer/``; this script points it at the downloaded copy via the ``DIZIONE_DATA`` env var
-before importing ``tiny_voca.infer``.
+``phonemizer/``; this script points it at the downloaded copy via the ``DIZIONE_DATA`` env var and
+selects it with ``set_frontend("own")``, because ``tiny_voca`` uses eSpeak NG unless told otherwise.
 
 Text handling is exactly what ``tiny_voca.infer.speak_text`` does: sentence split (abbreviation-
 and initial-aware), an added full stop if the text has no closing mark, each sentence synthesized
@@ -72,15 +72,16 @@ def main(args):
     # dizione reads its lexicon/G2P tables from this folder. Must be set BEFORE importing tiny_voca.
     os.environ["DIZIONE_DATA"] = os.path.join(repo_dir, "phonemizer")
     from tiny_voca.infer import load_model, speak_text   # noqa: E402
+    from tiny_voca.text import set_frontend   # noqa: E402
 
     if args.voice not in VOICES:
         raise SystemExit(f"--voice must be one of {list(VOICES)}")
 
-    # ``check_frontend=False`` accepts the dizione/tiny-voca fingerprint mismatch introduced by
-    # dizione's post-release code tweaks (Nov 15 — see ``dizione.identity``). The author documents
-    # this flag as the intended way to run a checkpoint against the new phonemizer; the phoneme
-    # inventory is unchanged, so per-sample WER drift versus the card's panel is small.
-    model = load_model(os.path.join(repo_dir, "tiny-voca.pt"), device="cpu", check_frontend=False)
+    # The released checkpoint was trained on dizione's phonemes ("own"), but the library default is
+    # eSpeak NG. ``load_model`` compares the checkpoint's front-end fingerprint with the selected one
+    # and raises if they differ, so a wrong front end cannot be scored by accident.
+    set_frontend("own")
+    model = load_model(os.path.join(repo_dir, "tiny-voca.pt"), device="cpu")
     n_params = sum(p.numel() for p in model.parameters())
     print(f"Loaded tiny-voca voice={args.voice} | {n_params / 1e9:.4f}B parameters ({n_params:,}).")
 
