@@ -178,6 +178,9 @@ TTFA_TARGETS=(
     # --chunk_size is pinned to the library default: it is the floor under TTFA, so numbers at a
     # different chunk_size are not comparable (it is recorded in the sidecar).
     "qwen3tts-fast|qwen3tts-fast|${QWEN3TTS_FAST_SPACE:-bezzam/evals-faster-qwentts}|Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice|--speaker=Aiden --mode=custom_voice --language=${TTFA_LANG} --chunk_size=12|fasterq3"
+    # Trelis/streaming-text-to-speech-1 (Qwen3-TTS-12Hz-0.6B-Base fine-tune) under faster-qwen3-tts,
+    # using its bundled English reference voice (voices/en-us-female.flac) for fixed-voice streaming TTFA.
+    "trelis-stts1-fast|qwen3tts-fast|${QWEN3TTS_FAST_SPACE:-bezzam/evals-faster-qwentts}|Trelis/streaming-text-to-speech-1|--mode=voice_clone --ref_voice=en-us-female --language=${TTFA_LANG} --chunk_size=12|fasterq3"
     # faster-qwen3-tts's ggml runtime (qwentts.cpp), with its own CPU image. The only qwen3tts
     # target that can serve TTFA_DEVICE=cpu:  TTFA_DEVICE=cpu bash submit_ttfa_jobs.sh qwen3tts-ggml
     # --quant=BF16 is the lossless GGUF, so this measures the same model as the targets above;

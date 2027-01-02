@@ -13,7 +13,7 @@ RUN_EVAL_INJECT="$(inject_run_eval)"
 # ── Voice cloning (Base variants): clone the reference speaker + score SIM ──
 # Base checkpoints only support cloning, CustomVoice only built-in speakers, so the mode follows
 # the model; VOICE_CLONE only triggers a note/warning when it disagrees.
-VOICE_CLONE_MODELS=("base")                  # Base checkpoints clone; CustomVoice ones don't
+VOICE_CLONE_MODELS=("base" "trelis/streaming-text-to-speech-1")  # Base checkpoints clone; CustomVoice ones don't
 model_supports_voice_clone() {
     local id_lc="${1,,}" pat
     for pat in "${VOICE_CLONE_MODELS[@]}"; do [[ "$id_lc" == *"$pat"* ]] && return 0; done
@@ -61,12 +61,21 @@ generate_stage() {
 # ── Languages this backend can select ────────────────────────────────────────
 # Must match run_eval.py's LANGUAGE_CODE_TO_NAME: unmapped codes would reach the model verbatim.
 SUPPORTED_LANGUAGES="zh en ja ko de fr ru pt es it"
+TRELIS_STTS1_LANGUAGES="en fr de es pt it"
+
+supports_language() {
+    case "${MODEL_ID,,}" in
+        trelis/streaming-text-to-speech-1) [[ " ${TRELIS_STTS1_LANGUAGES} " == *" $1 "* ]] ;;
+        *) language_supported "$1" ;;
+    esac
+}
 
 # ── Models: "model_id batch_size speaker" (CLI args override) ─────────────────
 # speaker is the built-in voice for CustomVoice models; "-" for Base models (which clone).
 MODEL_CONFIGS=(
     "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice 32 Aiden"
     "Qwen/Qwen3-TTS-12Hz-1.7B-Base 32 -"
+    "Trelis/streaming-text-to-speech-1 32 -"
 )
 [[ $# -gt 0 ]] && MODEL_CONFIGS=("$@")
 
