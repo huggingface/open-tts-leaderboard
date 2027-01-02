@@ -9,11 +9,16 @@ Two variants (auto-detected from --model_id, overridable with --mode), both nati
 """
 
 import argparse
+import atexit
+import json
 import os
+import shutil
+import tempfile
 
 import numpy as np
 import soundfile as sf
 import torch
+from huggingface_hub import snapshot_download
 from tqdm import tqdm
 
 from qwen_tts import Qwen3TTSModel
@@ -51,21 +56,55 @@ LANGUAGE_CODE_TO_NAME = {
 }
 
 
+# External 12 Hz audio tokenizer used by Qwen3-TTS checkpoints that omit `speech_tokenizer/`.
+QWEN3_TTS_TOKENIZER_12HZ = "Qwen/Qwen3-TTS-Tokenizer-12Hz"
+
+
+def _resolve_model_dir(model_id):
+    """Return a local model dir ready for `Qwen3TTSModel.from_pretrained`, attaching the
+    external `Qwen/Qwen3-TTS-Tokenizer-12Hz` when the repo omits `speech_tokenizer/`."""
+    snap_dir = model_id if os.path.isdir(model_id) else snapshot_download(model_id)
+    if os.path.isdir(os.path.join(snap_dir, "speech_tokenizer")):
+        return snap_dir
+    cfg_path = os.path.join(snap_dir, "config.json")
+    if not os.path.isfile(cfg_path):
+        return snap_dir
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if cfg.get("tokenizer_type") != "qwen3_tts_tokenizer_12hz":
+        return snap_dir
+    tok_dir = snapshot_download(QWEN3_TTS_TOKENIZER_12HZ)
+    merged = tempfile.mkdtemp(prefix="qwen3tts_merged_")
+    atexit.register(shutil.rmtree, merged, True)
+    for entry in os.listdir(snap_dir):
+        os.symlink(os.path.join(snap_dir, entry), os.path.join(merged, entry))
+    os.symlink(tok_dir, os.path.join(merged, "speech_tokenizer"))
+    return merged
+
+
 def main(args):
     # Set seed for reproducibility (some models sample internally).
     set_seed(args.seed)
     torch.backends.cudnn.deterministic = True
 
+    load_path = _resolve_model_dir(args.model_id)
+
     # Resolve variant: Base models do zero-shot voice cloning from the dataset's
     # prompt_audio/prompt_text; CustomVoice models use a built-in speaker.
     if args.mode == "auto":
-        mode = "voice_clone" if "base" in args.model_id.split("/")[-1].lower() else "custom_voice"
+        cfg_path = os.path.join(load_path, "config.json")
+        tts_model_type = None
+        if os.path.isfile(cfg_path):
+            with open(cfg_path, encoding="utf-8") as f:
+                tts_model_type = json.load(f).get("tts_model_type")
+        is_base = tts_model_type == "base" or "base" in args.model_id.split("/")[-1].lower()
+        mode = "voice_clone" if is_base else "custom_voice"
     else:
         mode = args.mode
 
     torch_dtype = getattr(torch, args.dtype)
     model = Qwen3TTSModel.from_pretrained(
-        args.model_id,
+        load_path,
         device_map=args.device,
         dtype=torch_dtype,
         attn_implementation=args.attn_implementation,

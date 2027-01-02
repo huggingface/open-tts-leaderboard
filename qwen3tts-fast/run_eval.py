@@ -17,11 +17,16 @@ running without --ttfa_probe is refused. Sidecars are engine-tagged by submit_tt
 """
 
 import argparse
+import atexit
+import json
 import os
+import shutil
+import tempfile
 import time
 
 import numpy as np
 import torch
+from huggingface_hub import snapshot_download
 
 from faster_qwen3_tts import FasterQwen3TTS
 
@@ -44,6 +49,47 @@ LANGUAGE_CODE_TO_NAME = {
 }
 
 
+QWEN3_TTS_TOKENIZER_12HZ = "Qwen/Qwen3-TTS-Tokenizer-12Hz"
+
+
+def _resolve_model_dir(model_id):
+    """Return a local model dir ready for `FasterQwen3TTS.from_pretrained`, attaching the
+    external `Qwen/Qwen3-TTS-Tokenizer-12Hz` when the repo omits `speech_tokenizer/`."""
+    snap_dir = model_id if os.path.isdir(model_id) else snapshot_download(model_id)
+    if os.path.isdir(os.path.join(snap_dir, "speech_tokenizer")):
+        return snap_dir
+    cfg_path = os.path.join(snap_dir, "config.json")
+    if not os.path.isfile(cfg_path):
+        return snap_dir
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if cfg.get("tokenizer_type") != "qwen3_tts_tokenizer_12hz":
+        return snap_dir
+    tok_dir = snapshot_download(QWEN3_TTS_TOKENIZER_12HZ)
+    merged = tempfile.mkdtemp(prefix="qwen3tts_fast_merged_")
+    atexit.register(shutil.rmtree, merged, True)
+    for entry in os.listdir(snap_dir):
+        os.symlink(os.path.join(snap_dir, entry), os.path.join(merged, entry))
+    os.symlink(tok_dir, os.path.join(merged, "speech_tokenizer"))
+    return merged
+
+
+def _load_bundled_ref(model_dir, voice_id):
+    """Load a bundled reference voice `(audio_path, ref_text)` from `voices/catalog.json`."""
+    cat_path = os.path.join(model_dir, "voices", "catalog.json")
+    if not os.path.isfile(cat_path):
+        raise SystemExit(f"--ref_voice={voice_id!r} requires voices/catalog.json inside {model_dir}")
+    with open(cat_path, encoding="utf-8") as f:
+        catalog = json.load(f)
+    for entry in catalog.get("voices", []):
+        if entry.get("id") == voice_id:
+            audio_path = os.path.join(model_dir, entry["file"])
+            if not os.path.isfile(audio_path):
+                raise SystemExit(f"Bundled voice file missing: {audio_path}")
+            return audio_path, entry["ref_text"]
+    raise SystemExit(f"Unknown --ref_voice={voice_id!r} in {cat_path}")
+
+
 def main(args):
     if args.ttfa_probe == 0:
         raise SystemExit(
@@ -57,11 +103,21 @@ def main(args):
     set_seed(seed)
     torch.backends.cudnn.deterministic = True
 
+    load_path = _resolve_model_dir(args.model_id) if args.backend == "torch" else args.model_id
+
     # Same rule as qwen3tts/run_eval.py so the two engines resolve the same variant for a model id.
     if args.mode == "auto":
-        mode = "voice_clone" if "base" in args.model_id.split("/")[-1].lower() else "custom_voice"
+        cfg_path = os.path.join(load_path, "config.json") if os.path.isdir(load_path) else ""
+        tts_model_type = None
+        if cfg_path and os.path.isfile(cfg_path):
+            with open(cfg_path, encoding="utf-8") as f:
+                tts_model_type = json.load(f).get("tts_model_type")
+        is_base = tts_model_type == "base" or "base" in args.model_id.split("/")[-1].lower()
+        mode = "voice_clone" if is_base else "custom_voice"
     else:
         mode = args.mode
+
+    bundled_ref = _load_bundled_ref(load_path, args.ref_voice) if args.ref_voice else None
 
     # The ggml backend's device is decided by the installed qwentts-cpp-python wheel, recorded only
     # in its local-version suffix ("0.3.1+cpu", "0.3.1+cu128").
@@ -86,7 +142,7 @@ def main(args):
                 "For a CPU measurement use --backend=ggml, which runs the qwentts.cpp runtime."
             )
         model = FasterQwen3TTS.from_pretrained(
-            args.model_id,
+            load_path,
             device=args.device,
             dtype=getattr(torch, args.dtype),
             attn_implementation=args.attn_implementation,
@@ -131,7 +187,8 @@ def main(args):
 
     # Unneeded columns are dropped BEFORE indexing rows: datasets decodes `prompt_audio` on
     # __getitem__, which needs torchcodec even in custom_voice mode.
-    dataset = load_tts_dataset(args, extra_columns=("prompt_audio", "prompt_text") if mode == "voice_clone" else ())
+    row_voice_clone = (mode == "voice_clone") and (bundled_ref is None)
+    dataset = load_tts_dataset(args, extra_columns=("prompt_audio", "prompt_text") if row_voice_clone else ())
 
     # Imported lazily: ttfa_probe.py is only injected by submit_ttfa_jobs.sh.
     from ttfa_probe import run_probe, sample_indices
@@ -154,7 +211,7 @@ def main(args):
             repetition_penalty=args.repetition_penalty,
             chunk_size=args.chunk_size,
         )
-        if mode == "voice_clone":
+        if mode == "voice_clone" or bundled_ref is not None:
             stream = model.generate_voice_clone_streaming(
                 ref_audio=job["prompt_path"], ref_text=job["prompt_text"], **common)
         else:
@@ -178,7 +235,9 @@ def main(args):
     for i in sample_indices(args.ttfa_probe, len(dataset)):
         row = dataset[i]
         job = {"text": row[args.text_column]}
-        if mode == "voice_clone":
+        if bundled_ref is not None:
+            job["prompt_path"], job["prompt_text"] = bundled_ref
+        elif row_voice_clone:
             import soundfile as sf
             # The ggml images ship no torchcodec; fail clearly instead of deep inside datasets.
             try:
@@ -193,7 +252,6 @@ def main(args):
             # generate_voice_clone_streaming takes a path, not an array. Written to a temp dir so the
             # results tree only ever receives the sidecar (and out_dir is not created early).
             if prompt_dir is None:
-                import tempfile
                 prompt_dir = tempfile.mkdtemp(prefix="ttfa_refs_")
             path = os.path.join(prompt_dir, f"prompt_{row.get('id', i)}.wav")
             sf.write(path, np.asarray(row["prompt_audio"]["array"], dtype=np.float32),
@@ -205,7 +263,7 @@ def main(args):
         _gen, jobs,
         model_id=args.model_id, dataset_path=args.dataset_path,
         dataset_config=args.dataset, split=args.split,
-        out_dir=out_dir, mode_suffix="_voice_clone" if mode == "voice_clone" else "",
+        out_dir=out_dir, mode_suffix="_voice_clone" if row_voice_clone else "",
         n=args.ttfa_probe,
         extra={
             "device": args.device,
@@ -245,6 +303,11 @@ if __name__ == "__main__":
     )
     parser.add_argument("--speaker", type=str, default="Ryan",
                         help="Built-in speaker voice. Ignored in voice_clone mode.")
+    parser.add_argument(
+        "--ref_voice", type=str, default=None,
+        help="Optional bundled reference voice id from `voices/catalog.json` inside the model snapshot "
+             "(enables fixed-voice streaming TTFA for Base checkpoints that bundle reference voices).",
+    )
     parser.add_argument(
         "--language", type=str, default="English",
         help="Target language. ISO codes ('en', 'zh', ...) are mapped to the English NAME the model "
